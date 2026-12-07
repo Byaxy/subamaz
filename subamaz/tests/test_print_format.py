@@ -301,6 +301,61 @@ class TestPrintFormatSandbox(SubamazTestCase):
 		self.assertNotIn("VAT", html)
 		self.assertNotIn("BALANCE DUE", html)
 
+	def test_proforma_invoice_body_renders_vehicle_details(self):
+		from frappe.utils.jinja import render_template
+
+		vehicle = self._make_garage_vehicle()
+		doc = frappe._dict(
+			currency="UGX",
+			transaction_date="2026-11-09",
+			valid_till="2026-12-09",
+			name="SAL-QTN-2026-00002",
+			quotation_to="Customer",
+			party_name="Test Customer",
+			customer_name="Test Customer",
+			customer_address=None,
+			contact_mobile=None,
+			contact_email=None,
+			garage_vehicle=vehicle.name,
+			items=[],
+			total=100000,
+			discount_amount=0,
+			total_taxes_and_charges=0,
+			grand_total=100000,
+			terms="",
+		)
+		html = render_template(
+			"subamaz/templates/print_formats/proforma_invoice.html",
+			{"doc": doc, "letter_head": "", "footer": ""},
+			is_path=True,
+		)
+		self.assertIn("Vehicle Details", html)
+		self.assertIn(vehicle.registration_number, html)
+		self.assertIn("Toyota RAV4", html)
+		self.assertIn("2021", html)
+		self.assertIn("45,000 km", html)
+
+	def _make_garage_vehicle(self):
+		if not frappe.db.exists("Vehicle Make", "Toyota"):
+			frappe.get_doc({"doctype": "Vehicle Make", "make_name": "Toyota"}).insert()
+		if not frappe.db.exists("Vehicle Model", {"make": "Toyota", "model_name": "RAV4"}):
+			frappe.get_doc({"doctype": "Vehicle Model", "model_name": "RAV4", "make": "Toyota"}).insert()
+		customer = frappe.get_doc(
+			{"doctype": "Customer", "customer_name": f"Print Veh {frappe.generate_hash(length=4)}"}
+		).insert()
+		return frappe.get_doc(
+			{
+				"doctype": "Garage Vehicle",
+				"registration_number": f"UAX-{frappe.generate_hash(length=5)}",
+				"vin": frappe.generate_hash(length=17),
+				"customer": customer.name,
+				"make": "Toyota",
+				"model": frappe.db.get_value("Vehicle Model", {"make": "Toyota", "model_name": "RAV4"}, "name"),
+				"year": 2021,
+				"current_mileage": 45000,
+			}
+		).insert()
+
 	def test_purchase_order_body_renders_with_advance(self):
 		from frappe.utils.jinja import render_template
 

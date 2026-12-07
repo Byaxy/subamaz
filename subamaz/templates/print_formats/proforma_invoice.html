@@ -7,6 +7,13 @@
 {%- if not customer_address and doc.quotation_to == "Customer" and doc.party_name -%}
 {%- set customer_address = frappe.db.get_value("Customer", doc.party_name, "customer_primary_address") -%}
 {%- endif -%}
+{%- set vehicle = frappe.db.get_value(
+	"Garage Vehicle",
+	doc.garage_vehicle,
+	["registration_number", "make", "model", "year", "current_mileage", "vin"],
+	as_dict=True
+) if doc.garage_vehicle else None -%}
+{%- set vehicle_name = ((vehicle.make or "") ~ " " ~ (vehicle.model or "")).strip() if vehicle else "" -%}
 {%- set valid_till = subamaz_date(doc.valid_till) -%}
 {%- set quotation_details = [
 	("Valid Until", valid_till),
@@ -32,6 +39,21 @@
 			{"mobile": doc.contact_mobile, "email": doc.contact_email}
 		) }}
 		<div>
+			<div class="suba-section-title">Vehicle Details</div>
+			<div class="suba-vehicle-top">
+				<div class="suba-vehicle-badge">
+					{{ vehicle.registration_number if vehicle and vehicle.registration_number else (doc.garage_vehicle or "—") }}
+				</div>
+				<div class="suba-vehicle-model">{{ vehicle_name or "—" }}</div>
+			</div>
+			<div class="suba-vehicle-meta">
+				<span>Year</span>
+				<span>{{ vehicle.year if vehicle and vehicle.year else "—" }}</span>
+			</div>
+			<div class="suba-vehicle-meta">
+				<span>Mileage</span>
+				<span>{% if vehicle and vehicle.current_mileage %}{{ subamaz_num(vehicle.current_mileage) }} km{% else %}—{% endif %}</span>
+			</div>
 			<div class="suba-section-title">Quotation Details</div>
 			{{ subamaz_detail_list(quotation_details) }}
 		</div>

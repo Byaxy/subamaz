@@ -75,18 +75,39 @@ class TestVehicleSales(SubamazTestCase):
 		so.append("items", {"item_code": self.item, "qty": 1, "rate": 100, "delivery_date": so.delivery_date})
 		return so.insert().submit()
 
+	def _make_quotation(self, vehicle):
+		from frappe.utils import add_days, nowdate
+
+		currency = frappe.db.get_value("Company", self.company, "default_currency") or "USD"
+		quotation = frappe.new_doc("Quotation")
+		quotation.quotation_to = "Customer"
+		quotation.party_name = self.customer.name
+		quotation.company = self.company
+		quotation.currency = currency
+		quotation.conversion_rate = 1
+		quotation.price_list_currency = currency
+		quotation.plc_conversion_rate = 1
+		quotation.transaction_date = nowdate()
+		quotation.valid_till = add_days(nowdate(), 30)
+		quotation.garage_vehicle = vehicle.name
+		quotation.append("items", {"item_code": self.item, "qty": 1, "rate": 100})
+		return quotation.insert().submit()
+
 	def test_custom_fields_exist_on_sales_docs(self):
-		for dt in ("Sales Order", "Sales Invoice"):
+		for dt in ("Quotation", "Sales Order", "Sales Invoice"):
 			field = frappe.get_meta(dt).get_field("garage_vehicle")
 			self.assertIsNotNone(field, f"{dt} missing garage_vehicle field")
 			self.assertEqual(field.fieldtype, "Link")
 			self.assertEqual(field.options, "Garage Vehicle")
 		custom_fields = frappe.get_all(
 			"Custom Field",
-			filters={"dt": ["in", ["Sales Order", "Sales Invoice"]], "fieldname": "garage_vehicle"},
+			filters={
+				"dt": ["in", ["Quotation", "Sales Order", "Sales Invoice"]],
+				"fieldname": "garage_vehicle",
+			},
 			fields=["dt", "module"],
 		)
-		self.assertEqual(len(custom_fields), 2)
+		self.assertEqual(len(custom_fields), 3)
 		for cf in custom_fields:
 			self.assertEqual(cf.module, "Subamaz")
 
@@ -104,6 +125,14 @@ class TestVehicleSales(SubamazTestCase):
 		so = self._make_sales_order(vehicle)
 		si = make_sales_invoice(so.name)
 		self.assertEqual(si.garage_vehicle, vehicle.name)
+
+	def test_sales_order_carries_vehicle_from_quotation(self):
+		from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+		vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._make_quotation(vehicle)
+		so = make_sales_order(quotation.name)
+		self.assertEqual(so.garage_vehicle, vehicle.name)
 
 	def test_vehicle_lookup_scopes_to_customer(self):
 		other_customer = frappe.get_doc(
