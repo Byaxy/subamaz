@@ -10,6 +10,10 @@ frappe.ui.form.on("Sales Invoice", {
 		});
 	},
 
+	refresh(frm) {
+		subamaz.vehicle_action.add_button(frm);
+	},
+
 	customer(frm) {
 		// Clear a vehicle that belongs to a different customer.
 		if (!frm.doc.garage_vehicle) return;

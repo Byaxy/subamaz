@@ -6,6 +6,7 @@ from unittest import mock
 import frappe
 
 from subamaz import report_customizer
+from subamaz.api.vehicle import _linked_vehicles, get_vehicle_context, set_vehicle
 from subamaz.testing import SubamazTestCase, ignore_missing_dependency_doctypes
 
 ignore_missing_dependency_doctypes()
@@ -21,7 +22,7 @@ class TestVehicleSales(SubamazTestCase):
 		self.item = self._get_service_item()
 
 	def _get_service_item(self):
-		code = frappe.db.get_value("Item", {"is_stock_item": 0}, "name")
+		code = frappe.db.get_value("Item", {"is_stock_item": 0, "is_fixed_asset": 0}, "name")
 		if code:
 			return code
 		return frappe.get_doc(
@@ -75,13 +76,13 @@ class TestVehicleSales(SubamazTestCase):
 		so.append("items", {"item_code": self.item, "qty": 1, "rate": 100, "delivery_date": so.delivery_date})
 		return so.insert().submit()
 
-	def _make_quotation(self, vehicle):
+	def _new_quotation(self, vehicle=None, quotation_to="Customer", party=None):
 		from frappe.utils import add_days, nowdate
 
 		currency = frappe.db.get_value("Company", self.company, "default_currency") or "USD"
 		quotation = frappe.new_doc("Quotation")
-		quotation.quotation_to = "Customer"
-		quotation.party_name = self.customer.name
+		quotation.quotation_to = quotation_to
+		quotation.party_name = party or self.customer.name
 		quotation.company = self.company
 		quotation.currency = currency
 		quotation.conversion_rate = 1
@@ -89,9 +90,24 @@ class TestVehicleSales(SubamazTestCase):
 		quotation.plc_conversion_rate = 1
 		quotation.transaction_date = nowdate()
 		quotation.valid_till = add_days(nowdate(), 30)
-		quotation.garage_vehicle = vehicle.name
+		if vehicle:
+			quotation.garage_vehicle = vehicle.name
 		quotation.append("items", {"item_code": self.item, "qty": 1, "rate": 100})
-		return quotation.insert().submit()
+		return quotation.insert()
+
+	def _make_quotation(self, vehicle=None):
+		return self._new_quotation(vehicle).submit()
+
+	def _make_sales_order_from_quotation(self, quotation, vehicle=None):
+		from erpnext.selling.doctype.quotation.quotation import make_sales_order
+		from frappe.utils import add_days, nowdate
+
+		so = make_sales_order(quotation.name)
+		so.garage_vehicle = vehicle.name if vehicle else None
+		for item in so.get("items"):
+			if not item.delivery_date:
+				item.delivery_date = add_days(nowdate(), 7)
+		return so.insert().submit()
 
 	def test_custom_fields_exist_on_sales_docs(self):
 		for dt in ("Quotation", "Sales Order", "Sales Invoice"):
@@ -133,6 +149,112 @@ class TestVehicleSales(SubamazTestCase):
 		quotation = self._make_quotation(vehicle)
 		so = make_sales_order(quotation.name)
 		self.assertEqual(so.garage_vehicle, vehicle.name)
+
+	def test_set_vehicle_on_submitted_quotation(self):
+		vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._make_quotation()
+
+		set_vehicle("Quotation", quotation.name, vehicle.name)
+
+		self.assertEqual(
+			frappe.db.get_value("Quotation", quotation.name, "garage_vehicle"), vehicle.name
+		)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Quotation", "reference_name": quotation.name},
+			pluck="content",
+		)
+		self.assertTrue(any(vehicle.name in (content or "") for content in comments))
+
+	def test_set_vehicle_rejects_vehicle_of_another_customer(self):
+		other_customer = frappe.get_doc(
+			{"doctype": "Customer", "customer_name": f"Veh Other {frappe.generate_hash(length=4)}"}
+		).insert()
+		vehicle = self._make_vehicle(other_customer.name)
+		quotation = self._make_quotation()
+
+		with self.assertRaises(frappe.ValidationError):
+			set_vehicle("Quotation", quotation.name, vehicle.name)
+
+	def test_set_vehicle_rejects_draft_documents(self):
+		vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._new_quotation()
+
+		with self.assertRaises(frappe.ValidationError):
+			set_vehicle("Quotation", quotation.name, vehicle.name)
+
+	def test_set_vehicle_rejects_non_customer_quotation(self):
+		vehicle = self._make_vehicle(self.customer.name)
+		lead = frappe.get_doc(
+			{"doctype": "Lead", "lead_name": f"Veh Lead {frappe.generate_hash(length=4)}"}
+		).insert()
+		quotation = self._new_quotation(quotation_to="Lead", party=lead.name).submit()
+
+		with self.assertRaises(frappe.ValidationError):
+			set_vehicle("Quotation", quotation.name, vehicle.name)
+
+	def test_sales_order_vehicle_must_match_linked_quotation(self):
+		vehicle = self._make_vehicle(self.customer.name)
+		other_vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._make_quotation(vehicle)
+		so = self._make_sales_order_from_quotation(quotation)
+
+		context = get_vehicle_context("Sales Order", so.name)
+		self.assertEqual(context["linked_vehicle"], vehicle.name)
+		self.assertEqual(context["prefill"], vehicle.name)
+
+		with self.assertRaises(frappe.ValidationError):
+			set_vehicle("Sales Order", so.name, other_vehicle.name)
+
+		set_vehicle("Sales Order", so.name, vehicle.name)
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "garage_vehicle"), vehicle.name)
+
+	def test_sales_order_allows_any_customer_vehicle_without_linked_vehicle(self):
+		vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._make_quotation()
+		so = self._make_sales_order_from_quotation(quotation)
+
+		set_vehicle("Sales Order", so.name, vehicle.name)
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "garage_vehicle"), vehicle.name)
+
+	def test_sales_invoice_vehicle_must_match_linked_sales_order(self):
+		from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+
+		vehicle = self._make_vehicle(self.customer.name)
+		other_vehicle = self._make_vehicle(self.customer.name)
+		quotation = self._make_quotation(vehicle)
+		so = self._make_sales_order_from_quotation(quotation, vehicle)
+		si = make_sales_invoice(so.name)
+		si.garage_vehicle = None
+		si.insert().submit()
+
+		context = get_vehicle_context("Sales Invoice", si.name)
+		self.assertEqual(context["linked_vehicle"], vehicle.name)
+		self.assertEqual(context["prefill"], vehicle.name)
+
+		with self.assertRaises(frappe.ValidationError):
+			set_vehicle("Sales Invoice", si.name, other_vehicle.name)
+
+		set_vehicle("Sales Invoice", si.name, vehicle.name)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "garage_vehicle"), vehicle.name)
+
+	def test_conflicting_linked_vehicles_are_reported(self):
+		vehicle_a = self._make_vehicle(self.customer.name)
+		vehicle_b = self._make_vehicle(self.customer.name)
+		quotation_a = self._make_quotation(vehicle_a)
+		quotation_b = self._make_quotation(vehicle_b)
+		so = frappe._dict(
+			doctype="Sales Order",
+			items=[
+				frappe._dict(prevdoc_docname=quotation_a.name),
+				frappe._dict(prevdoc_docname=quotation_b.name),
+			],
+		)
+
+		linked_vehicle, conflicts = _linked_vehicles("Sales Order", so)
+
+		self.assertIsNone(linked_vehicle)
+		self.assertEqual({row.vehicle for row in conflicts}, {vehicle_a.name, vehicle_b.name})
 
 	def test_vehicle_lookup_scopes_to_customer(self):
 		other_customer = frappe.get_doc(

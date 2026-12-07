@@ -10,6 +10,10 @@ frappe.ui.form.on("Quotation", {
 		});
 	},
 
+	refresh(frm) {
+		subamaz.vehicle_action.add_button(frm);
+	},
+
 	quotation_to(frm) {
 		clear_vehicle_if_mismatch(frm);
 	},
