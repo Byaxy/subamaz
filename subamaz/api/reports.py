@@ -50,29 +50,11 @@ def ensure_garage_workspace():
 	# Number Cards
 	cards = [
 		{
-			"label": "Active Job Cards",
-			"name": "Active Job Cards",
-			"document_type": "Garage Job Card",
-			"function": "Count",
-			"filters_json": '[["Garage Job Card","status","not in","Completed, Cancelled"],["Garage Job Card","docstatus","<","2"]]',
-			"is_standard": 1,
-			"is_public": 1,
-		},
-		{
 			"label": "Outstanding Invoices",
 			"name": "Outstanding Invoices",
 			"document_type": "Sales Invoice",
 			"function": "Count",
 			"filters_json": '[["Sales Invoice","outstanding_amount",">","0"],["Sales Invoice","docstatus","=","1"]]',
-			"is_standard": 1,
-			"is_public": 1,
-		},
-		{
-			"label": "Jobs Completed This Month",
-			"name": "Jobs Completed This Month",
-			"document_type": "Garage Job Card",
-			"function": "Count",
-			"filters_json": '[["Garage Job Card","status","=","Completed"],["Garage Job Card","docstatus","=","1"]]',
 			"is_standard": 1,
 			"is_public": 1,
 		},
@@ -143,9 +125,7 @@ def ensure_garage_workspace():
 					else [],
 					"links": [
 						{"label": "Garage Vehicle", "type": "Link", "link_type": "DocType", "link_to": "Garage Vehicle", "onboard": 0},
-						{"label": "Vehicle Reception", "type": "Link", "link_type": "DocType", "link_to": "Vehicle Reception", "onboard": 0},
-						{"label": "Service Order", "type": "Link", "link_type": "DocType", "link_to": "Service Order", "onboard": 0},
-						{"label": "Garage Job Card", "type": "Link", "link_type": "DocType", "link_to": "Garage Job Card", "onboard": 0},
+						{"label": "Project", "type": "Link", "link_type": "DocType", "link_to": "Project", "onboard": 0},
 						{"label": "Reports", "type": "Link", "link_type": "Report", "link_to": "Revenue by Month", "onboard": 0},
 					],
 					"shortcuts": [],
@@ -168,124 +148,16 @@ def _col(label, fieldname, fieldtype="Data", width=120, options=None):
 # Handlers — each queries garage/ERPNext tables directly. Keep SQL portable (MariaDB).
 
 
-def _report_job_turnaround(filters):
-	rows = frappe.db.sql(
-		"""
-		SELECT name as job_card, service_order, department, lead_technician,
-		       status, DATEDIFF(modified, creation) as days_open
-		FROM `tabGarage Job Card`
-		WHERE docstatus<2
-		ORDER BY creation DESC
-		LIMIT 500
-		""",
-		as_dict=True,
-	)
-	cols = [
-		_col("Job Card", "job_card", "Link", 140, "Garage Job Card"),
-		_col("Service Order", "service_order", "Link", 140, "Service Order"),
-		_col("Department", "department", "Link", 120, "Garage Department"),
-		_col("Technician", "lead_technician", "Link", 120, "Employee"),
-		_col("Status", "status", "Data", 100),
-		_col("Days Open", "days_open", "Int", 90),
-	]
-	return cols, rows
-
-
-def _report_jobs_completed(filters):
-	from_date = filters.get("from_date") or add_days(nowdate(), -30)
-	to_date = filters.get("to_date") or nowdate()
-	rows = frappe.db.sql(
-		"""
-		SELECT DATE(creation) as date, COUNT(*) as count, department
-		FROM `tabGarage Job Card`
-		WHERE docstatus=1 AND status IN ('Completed','Ready QA')
-		  AND DATE(creation) BETWEEN %(from_date)s AND %(to_date)s
-		GROUP BY DATE(creation), department
-		ORDER BY date
-		""",
-		{"from_date": from_date, "to_date": to_date},
-		as_dict=True,
-	)
-	cols = [_col("Date", "date", "Date", 120), _col("Count", "count", "Int", 90), _col("Department", "department", "Link", 120, "Garage Department")]
-	return cols, rows
-
-
-def _report_technician_productivity(filters):
-	rows = frappe.db.sql(
-		"""
-		SELECT t.technician, SUM(t.hours) as total_hours, SUM(t.labour_cost) as total_cost, COUNT(*) as logs
-		FROM `tabTime Log Entry` t
-		JOIN `tabGarage Job Card` j ON j.name = t.parent AND j.docstatus<2
-		GROUP BY t.technician
-		ORDER BY total_hours DESC
-		""",
-		as_dict=True,
-	)
-	cols = [
-		_col("Technician", "technician", "Link", 140, "Employee"),
-		_col("Hours", "total_hours", "Float", 90),
-		_col("Labour Cost", "total_cost", "Currency", 120),
-		_col("Logs", "logs", "Int", 80),
-	]
-	return cols, rows
-
-
-def _report_repairs_by_type(filters):
-	rows = frappe.db.sql(
-		"""
-		SELECT inspection_type as type, COUNT(*) as count, AVG(mileage) as avg_mileage
-		FROM `tabVehicle Inspection`
-		WHERE docstatus<2
-		GROUP BY inspection_type
-		ORDER BY count DESC
-		""",
-		as_dict=True,
-	)
-	cols = [_col("Inspection Type", "type", "Data", 150), _col("Count", "count", "Int", 80), _col("Avg Mileage", "avg_mileage", "Float", 110)]
-	return cols, rows
-
-
-def _report_parts_usage(filters):
-	from_date = filters.get("from_date") or add_days(nowdate(), -30)
-	to_date = filters.get("to_date") or nowdate()
-	rows = frappe.db.sql(
-		"""
-		SELECT item_code as item, SUM(qty) as qty, SUM(amount) as amount, COUNT(*) as entries
-		FROM `tabConsumed Part Entry`
-		JOIN `tabGarage Job Card` j ON j.name = parent AND j.docstatus<2
-		WHERE j.creation BETWEEN %(from_date)s AND %(to_date)s
-		GROUP BY item_code
-		ORDER BY amount DESC
-		""",
-		{"from_date": from_date, "to_date": to_date},
-		as_dict=True,
-	)
-	if not rows:
-		# fallback to Stock Entry consumption linked to job card
-		rows = frappe.db.sql(
-			"""
-			SELECT item_code as item, SUM(qty) as qty, SUM(basic_rate*qty) as amount
-			FROM `tabStock Entry Detail`
-			WHERE parent IN (SELECT name FROM `tabStock Entry` WHERE garage_job_card IS NOT NULL AND docstatus=1)
-			GROUP BY item_code
-			ORDER BY amount DESC
-			""",
-			as_dict=True,
-		)
-	cols = [_col("Item", "item", "Link", 140, "Item"), _col("Qty", "qty", "Float", 90), _col("Amount", "amount", "Currency", 120), _col("Entries", "entries", "Int", 80)]
-	return cols, rows
-
-
 def _report_slow_moving(filters):
 	days = int(filters.get("days") or 90)
 	cutoff = add_days(nowdate(), -days)
 	rows = frappe.db.sql(
 		"""
-		SELECT i.item_code as item, i.item_name, COALESCE(SUM(c.qty),0) as consumed
+		SELECT i.item_code as item, i.item_name, COALESCE(ABS(SUM(sle.actual_qty)),0) as consumed
 		FROM `tabItem` i
-		LEFT JOIN `tabConsumed Part Entry` c ON c.item_code=i.item_code
-		LEFT JOIN `tabGarage Job Card` j ON j.name=c.parent AND j.docstatus<2 AND j.creation>=%(cutoff)s
-		WHERE i.is_stock_item=1
+		LEFT JOIN `tabStock Ledger Entry` sle ON sle.item_code=i.item_code
+		  AND sle.is_cancelled=0 AND sle.actual_qty<0 AND sle.posting_date>=%(cutoff)s
+		WHERE i.is_stock_item=1 AND i.disabled=0
 		GROUP BY i.item_code, i.item_name
 		HAVING consumed=0 OR consumed < 2
 		ORDER BY consumed ASC
@@ -296,7 +168,6 @@ def _report_slow_moving(filters):
 	)
 	cols = [_col("Item", "item", "Link", 140, "Item"), _col("Item Name", "item_name", "Data", 200), _col("Consumed", "consumed", "Float", 90)]
 	return cols, rows
-
 
 def _report_stock_variance(filters):
 	rows = frappe.db.sql(
@@ -393,13 +264,8 @@ def _report_customer_statement(filters):
 	return cols, rows
 
 
-# Register 12 reports
+# Register 7 reports
 
-_register("Job Turnaround Time", "Garage Job Card", _report_job_turnaround, None)
-_register("Jobs Completed", "Garage Job Card", _report_jobs_completed, None)
-_register("Technician Productivity", "Time Log Entry", _report_technician_productivity, None)
-_register("Repairs by Type", "Vehicle Inspection", _report_repairs_by_type, None)
-_register("Parts Usage", "Consumed Part Entry", _report_parts_usage, None)
 _register("Slow Moving Parts", "Item", _report_slow_moving, None)
 _register("Stock Count Variance", "Bin", _report_stock_variance, None)
 _register("Stock Transfers", "Stock Entry", _report_stock_transfers, None)

@@ -132,13 +132,6 @@
    "read_only": 1
   },
   {
-   "fieldname": "current_service_order",
-   "fieldtype": "Link",
-   "label": "Current Service Order",
-   "options": "Service Order",
-   "read_only": 1
-  },
-  {
    "fieldname": "current_technician",
    "fieldtype": "Link",
    "label": "Current Technician",
@@ -179,7 +172,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-28 22:17:21.256678",
+ "modified": "2026-12-08 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Vehicle",

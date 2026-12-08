@@ -2,8 +2,8 @@ import frappe
 
 TRANSACTIONS = [
 	{
-		"label": "Service Flow",
-		"items": ["Vehicle Reception", "Vehicle Inspection", "Service Order", "Vehicle Delivery"],
+		"label": "Job Flow",
+		"items": ["Project", "Quotation", "Sales Order", "Sales Invoice"],
 	}
 ]
 
@@ -15,6 +15,6 @@ def get_data():
 		for group in TRANSACTIONS
 	]
 	return {
-		"fieldname": "vehicle",
+		"fieldname": "garage_vehicle",
 		"transactions": [group for group in transactions if group["items"]],
 	}

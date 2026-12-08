@@ -89,13 +89,19 @@ class TestSidebars(SubamazTestCase):
 	def test_garage_sidebar_keeps_garage_groups(self):
 		doc = frappe.get_doc("Sidebar", "Garage")
 		labels = {row.label for row in doc.items if row.type == "Section Break"}
-		self.assertTrue({"Operations", "Projects", "Reports", "Setup"} <= labels)
+		self.assertTrue({"Projects", "Reports", "Setup"} <= labels)
 
 		links = {(row.link_type, row.link_to) for row in doc.items}
 		for kept in [
 			("DocType", "Garage Vehicle"),
-			("DocType", "Repair Task"),
+			("DocType", "Project"),
 			("DocType", "Garage Settings"),
 			("DocType", "Theme"),
 		]:
 			self.assertIn(kept, links)
+		for removed in [
+			("DocType", "Repair Task"),
+			("DocType", "Service Order"),
+			("DocType", "Vehicle Reception"),
+		]:
+			self.assertNotIn(removed, links)

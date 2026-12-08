@@ -26,18 +26,6 @@ class TestPrintFormatSandbox(SubamazTestCase):
 		with self.assertRaises(Exception):
 			render_template('{{ frappe.db.get_singles_dict("Garage Branding Settings") }}')
 
-	def test_branded_print_formats_use_get_single_value(self):
-		import json
-		import pathlib
-
-		fixtures_path = pathlib.Path(__file__).parents[1] / "fixtures" / "print_format.json"
-		data = json.loads(fixtures_path.read_text())
-		for fmt in data:
-			html = fmt.get("html") or ""
-			self.assertIn("frappe.db.get_single_value", html, f"{fmt.get('name')} should use get_single_value")
-			self.assertNotIn("frappe.get_single", html, f"{fmt.get('name')} should not use frappe.get_single")
-			self.assertNotIn("get_singles_dict", html, f"{fmt.get('name')} should not use get_singles_dict")
-
 	def test_print_formats_exist_and_are_beta(self):
 		import json
 
@@ -159,11 +147,9 @@ class TestPrintFormatSandbox(SubamazTestCase):
 				self.assertEqual(html.strip(), expected)
 
 	def test_legacy_print_formats_removed(self):
-		for name in ("Garage Invoice", "Garage Quotation", "Job Sheet"):
+		for name in ("Garage Invoice", "Garage Quotation", "Job Sheet", "Vehicle Inspection Report"):
 			with self.subTest(print_format=name):
 				self.assertFalse(frappe.db.exists("Print Format", name))
-		self.assertTrue(frappe.db.exists("Print Format", "Delivery Note"))
-		self.assertTrue(frappe.db.exists("Print Format", "Vehicle Inspection Report"))
 
 	def test_sales_invoice_body_renders_without_garage_data(self):
 		from frappe.utils.jinja import render_template

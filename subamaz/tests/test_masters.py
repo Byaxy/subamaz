@@ -10,39 +10,12 @@ READ = {"read": 1}
 SUBMIT = {"read": 1, "write": 1, "create": 1, "submit": 1}
 
 MATRIX = {
-	"Vehicle Reception": {
-		"Garage Reception": SUBMIT,
-		"Garage Technician": READ,
-		"Garage Inspector": READ,
-		"Garage Supervisor": SUBMIT,
-		"Garage Service Advisor": {"read": 1, "write": 1, "create": 1},
-		"Garage Manager": {**FULL, "submit": 1, "cancel": 1, "amend": 1},
-		"System Manager": {**FULL, "submit": 1, "cancel": 1, "amend": 1},
-	},
 	"Garage Vehicle": {
 		"Garage Reception": {"read": 1, "write": 1},
 		"Garage Technician": {"read": 1},
 		"Garage Inspector": {"read": 1},
 		"Garage Supervisor": {"read": 1, "write": 1},
 		"Garage Service Advisor": {"read": 1, "write": 1},
-		"Garage Manager": FULL,
-		"System Manager": FULL,
-	},
-	"Garage Department": {
-		"Garage Reception": {"read": 1},
-		"Garage Technician": {"read": 1},
-		"Garage Inspector": {"read": 1},
-		"Garage Supervisor": {"read": 1},
-		"Garage Service Advisor": {"read": 1},
-		"Garage Manager": FULL,
-		"System Manager": FULL,
-	},
-	"Service Checklist Template": {
-		"Garage Reception": {"read": 1},
-		"Garage Technician": {"read": 1},
-		"Garage Inspector": {"read": 1},
-		"Garage Supervisor": {"read": 1, "write": 1},
-		"Garage Service Advisor": {"read": 1},
 		"Garage Manager": FULL,
 		"System Manager": FULL,
 	},

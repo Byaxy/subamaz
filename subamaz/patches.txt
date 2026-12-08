@@ -13,3 +13,5 @@ subamaz.patches.v1.remove_legacy_print_formats
 subamaz.patches.v1.move_receipt_print_format
 subamaz.patches.v1.remove_capability_system
 subamaz.patches.v1.remove_capability_links
+subamaz.patches.v1.remove_legacy_garage_doctypes
+subamaz.patches.v1.remove_garage_dashboard_link

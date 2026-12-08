@@ -32,25 +32,7 @@ fixtures = [
 		"filters": {"language": "en", "source_text": ["in", ["Selling", "Buying"]]},
 	},
 	{"doctype": "Custom Field", "filters": {"module": "Subamaz"}},
-	{
-		"doctype": "Print Format",
-		"filters": {
-			"module": "Subamaz",
-			"name": [
-				"not in",
-				[
-					"SubaMaz Sales Invoice",
-					"SubaMaz Payment Receipt",
-					"SubaMaz Pro-Forma Invoice",
-					"SubaMaz Purchase Order",
-					"SubaMaz Request for Quotation",
-				],
-			],
-		},
-	},
 	{"doctype": "Mode of Payment", "filters": {"name": ["in", ["Mobile Money"]]}},
-	{"doctype": "Workflow State", "filters": {"name": ["in", ["Draft", "Open", "Waiting Customer", "Waiting Parts", "In Progress", "Quality Check", "Completed", "Closed", "Cancelled", "On Hold"]]}},
-	{"doctype": "Workflow", "filters": {"name": ["in", ["Service Order Workflow"]]}},
 	{"doctype": "Vehicle Make"},
 	{"doctype": "Vehicle Model"},
 ]
@@ -187,9 +169,6 @@ doc_events = {
 	"*": {
 		"on_update": "subamaz.events.on_update",
 		"on_trash": "subamaz.events.on_trash",
-	},
-	"Garage Job Card": {
-		"on_update": "subamaz.subamaz.doctype.service_order.service_order.on_job_card_update"
 	},
 	"Landed Cost Voucher": {
 		"validate": "subamaz.subamaz.doctype.expense.landed_cost.validate_unique_expense_lcv",

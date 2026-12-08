@@ -57,16 +57,11 @@ class TestReportsAPI(SubamazTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-	def test_run_report_all_twelve_exist(self):
+	def test_run_report_all_existing_exist(self):
 		user = self._create_manager_user()
 		frappe.set_user(user)
 		try:
 			names = [
-				"Job Turnaround Time",
-				"Jobs Completed",
-				"Technician Productivity",
-				"Repairs by Type",
-				"Parts Usage",
 				"Slow Moving Parts",
 				"Stock Count Variance",
 				"Stock Transfers",

@@ -127,7 +127,6 @@ class TestTheme(SubamazTestCase):
 			"public/css/theme.css",
 			"public/js/theme.js",
 			"www/login.html",
-			"templates/includes/booking_form.html",
 		):
 			source = (root / relative).read_text()
 			self.assertNotIn("#C9A227", source, f"{relative} should not contain legacy gold")

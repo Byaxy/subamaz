@@ -17,7 +17,7 @@
  "fields": [
   {
    "default": "14",
-   "description": "Auto-Project trigger for Service Orders",
+   "description": "Auto-Project trigger for garage jobs",
    "fieldname": "project_duration_threshold_days",
    "fieldtype": "Int",
    "label": "Project Duration Threshold (days)"
