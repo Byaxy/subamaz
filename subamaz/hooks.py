@@ -51,25 +51,8 @@ fixtures = [
 	{"doctype": "Mode of Payment", "filters": {"name": ["in", ["Mobile Money"]]}},
 	{"doctype": "Workflow State", "filters": {"name": ["in", ["Draft", "Open", "Waiting Customer", "Waiting Parts", "In Progress", "Quality Check", "Completed", "Closed", "Cancelled", "On Hold"]]}},
 	{"doctype": "Workflow", "filters": {"name": ["in", ["Service Order Workflow"]]}},
-	{"doctype": "Capability"},
 	{"doctype": "Vehicle Make"},
 	{"doctype": "Vehicle Model"},
-	{
-		"doctype": "Role Capability",
-		"filters": {
-			"role": [
-				"in",
-				[
-					"Garage Reception",
-					"Garage Technician",
-					"Garage Inspector",
-					"Garage Supervisor",
-					"Garage Service Advisor",
-					"Garage Manager",
-				],
-			]
-		},
-	},
 ]
 
 # Apps
@@ -124,28 +107,6 @@ doctype_list_js = {"Expense": "public/js/expense_list.js"}
 # ------------------
 # include app icons in desk
 # app_include_icons = "subamaz/public/icons.svg"
-
-# Home Pages
-# ----------
-
-# website user home page (by Role)
-get_website_user_home_page = "subamaz.auth.get_website_user_home_page"
-
-role_home_page = {
-	"Garage Technician": "garage",
-	"Garage Reception": "garage",
-	"Garage Inspector": "garage",
-	"Garage Supervisor": "garage",
-	"Garage Service Advisor": "garage",
-	"Garage Manager": "garage",
-	"Garage Accountant": "garage",
-}
-
-# Website routes
-website_route_rules = [
-	{"from_route": "/portal/<path:app_path>", "to_route": "portal"},
-	{"from_route": "/garage/<path:app_path>", "to_route": "garage"},
-]
 
 # Generators
 # ----------
@@ -302,7 +263,6 @@ override_whitelisted_methods = {
 
 # Request Events
 # ----------------
-before_request = ["subamaz.auth.enforce_app_lockout"]
 # after_request = ["subamaz.utils.after_request"]
 
 # Job Events

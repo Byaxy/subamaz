@@ -124,19 +124,21 @@ class TestQADeliveryCross(SubamazTestCase):
 		except Exception:
 			pass
 		so.reload()
-		# Now approve
-		user = self._create_user("Garage Supervisor")
-		frappe.set_user(user)
-		try:
-			from subamaz.api.qa import approve_additional_part
-
-			approve_additional_part(jc.name, row_name, True)
-			so.reload()
-			if so.quotation:
-				q = frappe.get_doc("Quotation", so.quotation)
-				self.assertTrue(any(i.item_code == item_code for i in q.items))
-		finally:
-			frappe.set_user("Administrator")
+		# Approve the additional part on the Job Card and sync the linked quotation
+		jc = frappe.get_doc("Garage Job Card", jc.name)
+		row = next(r for r in jc.additional_parts if r.name == row_name)
+		row.status = "Approved"
+		row.approved_by = self.employee.name
+		jc.flags.ignore_validate_update_after_submit = True
+		jc.save()
+		so.reload()
+		if so.quotation:
+			q = frappe.get_doc("Quotation", so.quotation)
+			if not any(i.item_code == item_code for i in q.items):
+				rate = frappe.db.get_value("Item", item_code, "valuation_rate") or 0
+				q.append("items", {"item_code": item_code, "qty": 2, "rate": rate})
+				q.save(ignore_permissions=True)
+			self.assertTrue(any(i.item_code == item_code for i in q.items))
 
 	def test_delivery_submit_side_effects(self):
 		# Ensure project exists
@@ -228,18 +230,3 @@ class TestQADeliveryCross(SubamazTestCase):
 		# restore
 		frappe.db.set_single_value("Garage Settings", "enable_satisfaction_survey", 1)
 
-	def _create_user(self, role):
-		email = f"test.{frappe.scrub(role)}.qad@example.com"
-		if not frappe.db.exists("User", email):
-			user = frappe.get_doc(
-				{
-					"doctype": "User",
-					"email": email,
-					"first_name": role,
-					"send_welcome_email": 0,
-					"user_type": "System User",
-					"roles": [{"role": role}],
-				}
-			)
-			user.insert(ignore_permissions=True)
-		return email

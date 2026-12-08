@@ -70,8 +70,6 @@ SWEEP_DOCTYPES = [
 	"Landed Cost Voucher",
 	"Expense",
 	"Stock Entry",
-	"Role Capability",
-	"Capability",
 	"User",
 ]
 
@@ -124,8 +122,6 @@ TRACKED_DOCTYPES = [
 	"Landed Cost Voucher",
 	"Expense",
 	"Stock Entry",
-	"Role Capability",
-	"Capability",
 	"User",
 ]
 
