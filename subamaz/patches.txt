@@ -15,3 +15,4 @@ subamaz.patches.v1.remove_capability_system
 subamaz.patches.v1.remove_capability_links
 subamaz.patches.v1.remove_legacy_garage_doctypes
 subamaz.patches.v1.remove_garage_dashboard_link
+subamaz.patches.v1.remove_petty_cash_log
