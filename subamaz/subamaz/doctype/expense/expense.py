@@ -16,6 +16,7 @@ class Expense(Document):
 		accounts.set_company_defaults(self)
 		accounts.resolve_payment_account(self)
 		accounts.resolve_paid_to(self)
+		accounts.resolve_project(self)
 		accounts.set_account_currencies(self)
 		self._validate_category_required()
 		self._validate_invoice_link()

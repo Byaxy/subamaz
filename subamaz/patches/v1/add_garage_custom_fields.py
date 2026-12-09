@@ -9,9 +9,26 @@ def execute():
 			_ensure_custom_field(dt, spec)
 
 
+SYNC_KEYS = (
+	"options",
+	"default",
+	"reqd",
+	"read_only",
+	"no_copy",
+	"allow_on_submit",
+	"hidden",
+	"in_list_view",
+	"in_standard_filter",
+	"search_index",
+	"description",
+	"depends_on",
+)
+
+
 def _ensure_custom_field(dt, spec):
 	name = f"{dt}-{spec['fieldname']}"
 	if frappe.db.exists("Custom Field", name):
+		_sync_existing(frappe.get_doc("Custom Field", name), spec)
 		return
 	doc = {
 		"doctype": "Custom Field",
@@ -22,29 +39,26 @@ def _ensure_custom_field(dt, spec):
 		"fieldtype": spec["fieldtype"],
 		"insert_after": spec.get("insert_after"),
 	}
-	for key in (
-		"options",
-		"default",
-		"reqd",
-		"read_only",
-		"no_copy",
-		"allow_on_submit",
-		"hidden",
-		"in_list_view",
-		"in_standard_filter",
-		"search_index",
-		"description",
-		"depends_on",
-	):
+	for key in SYNC_KEYS:
 		if key in spec:
 			doc[key] = spec[key]
 	frappe.get_doc(doc).insert(ignore_permissions=True)
 
 
+def _sync_existing(existing, spec):
+	changed = False
+	for key in SYNC_KEYS:
+		if key in spec and existing.get(key) != spec[key]:
+			existing.set(key, spec[key])
+			changed = True
+	if changed:
+		existing.save(ignore_permissions=True)
+
+
 FIELDS = {
 	"Project": [
 		{"fieldname": "garage_intake_section", "fieldtype": "Section Break", "label": "Intake", "insert_after": "notes"},
-		{"fieldname": "garage_vehicle", "fieldtype": "Link", "label": "Vehicle", "options": "Garage Vehicle", "reqd": 1, "insert_after": "garage_intake_section"},
+		{"fieldname": "garage_vehicle", "fieldtype": "Link", "label": "Vehicle", "options": "Garage Vehicle", "reqd": 0, "insert_after": "garage_intake_section"},
 		{"fieldname": "garage_stage", "fieldtype": "Select", "label": "Stage", "options": "Received\nCheck-up\nQuoted\nApproved\nIn Repair\nQuality Check\nReady\nDelivered\nDeclined\nCancelled", "read_only": 1, "default": "Received", "in_list_view": 1, "in_standard_filter": 1, "insert_after": "garage_vehicle"},
 		{"fieldname": "visit_type", "fieldtype": "Select", "label": "Visit Type", "options": "New Repair\nRework\nWarranty", "default": "New Repair", "insert_after": "garage_stage"},
 		{"fieldname": "rework_of", "fieldtype": "Link", "label": "Rework Of", "options": "Project", "insert_after": "visit_type"},

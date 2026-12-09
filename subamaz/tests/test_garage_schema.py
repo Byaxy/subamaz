@@ -12,7 +12,9 @@ class TestGarageSchema(SubamazTestCase):
 	def test_project_fields(self):
 		meta = frappe.get_meta("Project")
 		self.assertEqual(meta.get_field("garage_vehicle").options, "Garage Vehicle")
-		self.assertTrue(meta.get_field("garage_vehicle").reqd)
+		# Not globally mandatory (other ERPNext projects exist); the controller requires it
+		# for garage jobs.
+		self.assertFalse(meta.get_field("garage_vehicle").reqd)
 		self.assertTrue(meta.get_field("garage_stage").read_only)
 		self.assertIn("In Repair", meta.get_field("garage_stage").options.split("\n"))
 		self.assertEqual(meta.get_field("qc_result").default, "Pending")

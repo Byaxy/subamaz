@@ -177,6 +177,28 @@ doc_events = {
 		"on_cancel": "subamaz.subamaz.doctype.expense.landed_cost.unlink_expense_lcv",
 		"on_trash": "subamaz.subamaz.doctype.expense.landed_cost.unlink_expense_lcv",
 	},
+	"Project": {
+		"validate": "subamaz.garage.project.validate",
+		"after_insert": "subamaz.garage.project.after_insert",
+		"on_update": "subamaz.garage.project.on_update",
+		"on_trash": "subamaz.garage.project.on_trash",
+	},
+	"Sales Invoice": {
+		"on_submit": "subamaz.garage.summary.on_sales_invoice_change",
+		"on_cancel": "subamaz.garage.summary.on_sales_invoice_change",
+	},
+	"Payment Entry": {
+		"on_submit": "subamaz.garage.summary.on_payment_entry_change",
+		"on_cancel": "subamaz.garage.summary.on_payment_entry_change",
+	},
+	"Purchase Invoice": {
+		"on_submit": "subamaz.garage.summary.on_purchase_invoice_change",
+		"on_cancel": "subamaz.garage.summary.on_purchase_invoice_change",
+	},
+	"Expense": {
+		"on_submit": "subamaz.garage.summary.on_expense_change",
+		"on_cancel": "subamaz.garage.summary.on_expense_change",
+	},
 }
 
 # Scheduled Tasks

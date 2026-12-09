@@ -41,6 +41,21 @@ def resolve_paid_to(doc):
 		doc.paid_to = frappe.db.get_value("Expense Category", doc.expense_category, "expense_account")
 
 
+def resolve_project(doc):
+	"""Tag a job cost to a Project; against a Purchase Invoice the project is inherited."""
+	if doc.payment_type == "Against Purchase Invoice" and doc.purchase_invoice:
+		doc.project = frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "project")
+	if not doc.project:
+		return
+	project_company = frappe.db.get_value("Project", doc.project, "company")
+	if project_company and doc.company and project_company != doc.company:
+		frappe.throw(
+			_("Project <b>{0}</b> belongs to company <b>{1}</b>.").format(
+				doc.project, project_company
+			)
+		)
+
+
 def set_account_currencies(doc):
 	doc.paid_from_account_currency = (
 		frappe.db.get_value("Account", doc.paid_from, "account_currency") if doc.paid_from else None
@@ -160,6 +175,7 @@ def create_journal_entry(doc):
 			"debit_in_account_currency": doc.amount,
 			"credit_in_account_currency": 0,
 			"cost_center": cost_center,
+			"project": doc.get("project"),
 		},
 	)
 	je.append(
@@ -169,6 +185,7 @@ def create_journal_entry(doc):
 			"debit_in_account_currency": 0,
 			"credit_in_account_currency": doc.amount,
 			"cost_center": cost_center,
+			"project": doc.get("project"),
 		},
 	)
 
