@@ -37,6 +37,27 @@ frappe.ui.form.on("Project", {
 		if (["Received", "Check-up", "Quoted"].includes(stage)) {
 			add_button(frm, __("Cancel Check-in"), () => cancel_checkin(frm));
 		}
+
+		if (["Approved", "In Repair"].includes(stage)) {
+			add_button(frm, __("Start Work"), () => start_work_dialog(frm));
+		}
+
+		if (stage === "In Repair") {
+			add_button(frm, __("Work Done"), () => work_done(frm));
+		}
+
+		if (stage === "Quality Check") {
+			add_button(frm, __("QC Pass"), () => qc_pass(frm));
+			add_button(frm, __("QC Fail"), () => qc_fail(frm));
+		}
+
+		if (["Approved", "In Repair", "Quality Check", "Ready"].includes(stage)) {
+			add_button(frm, __("Buy Part"), () => buy_part_dialog(frm));
+		}
+
+		if (["Approved", "In Repair"].includes(stage)) {
+			add_button(frm, __("Stop Job"), () => stop_job(frm));
+		}
 	},
 });
 
@@ -241,5 +262,107 @@ function quotation_field(frm) {
 function cancel_checkin(frm) {
 	frappe.confirm(__("Cancel this check-in? This cannot be undone."), () =>
 		call(frm, "cancel_checkin", { project: frm.doc.name })
+	);
+}
+
+function start_work_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Start Work"),
+		fields: [
+			{
+				fieldname: "technician",
+				fieldtype: "Link",
+				options: "Employee",
+				label: __("Technician"),
+				default: frm.doc.technician,
+			},
+		],
+		primary_action_label: __("Start Work"),
+		primary_action(values) {
+			call(frm, "start_work", { project: frm.doc.name, ...values }, () =>
+				dialog.hide()
+			);
+		},
+	});
+	dialog.show();
+}
+
+function work_done(frm) {
+	frappe.confirm(__("Mark all work as done and send the job to quality check?"), () =>
+		call(frm, "work_done", { project: frm.doc.name })
+	);
+}
+
+function qc_pass(frm) {
+	frappe.confirm(__("Pass the quality check?"), () =>
+		call(frm, "qc_pass", { project: frm.doc.name })
+	);
+}
+
+function qc_fail(frm) {
+	frappe.prompt(
+		[{ fieldname: "qc_notes", fieldtype: "Small Text", label: __("Failure Note"), reqd: 1 }],
+		(values) => call(frm, "qc_fail", { project: frm.doc.name, qc_notes: values.qc_notes }),
+		__("QC Fail"),
+		__("Fail")
+	);
+}
+
+function buy_part_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Buy Part"),
+		fields: [
+			{
+				fieldname: "supplier",
+				fieldtype: "Link",
+				options: "Supplier",
+				label: __("Supplier"),
+				reqd: 1,
+			},
+			{
+				fieldname: "item_code",
+				fieldtype: "Link",
+				options: "Item",
+				label: __("Item"),
+				reqd: 1,
+			},
+			{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), default: 1, reqd: 1 },
+			{ fieldname: "rate", fieldtype: "Currency", label: __("Rate"), reqd: 1 },
+			{ fieldname: "update_stock", fieldtype: "Check", label: __("Update Stock") },
+			{ fieldname: "is_paid", fieldtype: "Check", label: __("Is Paid") },
+			{
+				fieldname: "warehouse",
+				fieldtype: "Link",
+				options: "Warehouse",
+				label: __("Warehouse"),
+				depends_on: "eval:doc.update_stock",
+			},
+			{
+				fieldname: "mode_of_payment",
+				fieldtype: "Link",
+				options: "Mode of Payment",
+				label: __("Mode of Payment"),
+				depends_on: "eval:doc.is_paid",
+			},
+		],
+		primary_action_label: __("Create Purchase Invoice"),
+		primary_action(values) {
+			call(frm, "buy_part", { project: frm.doc.name, ...values }, (message) => {
+				dialog.hide();
+				if (message.purchase_invoice) {
+					frappe.set_route("Form", "Purchase Invoice", message.purchase_invoice);
+				}
+			});
+		},
+	});
+	dialog.show();
+}
+
+function stop_job(frm) {
+	frappe.prompt(
+		[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+		(values) => call(frm, "stop_job", { project: frm.doc.name, reason: values.reason }),
+		__("Stop Job"),
+		__("Stop")
 	);
 }

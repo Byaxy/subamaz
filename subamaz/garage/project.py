@@ -102,14 +102,14 @@ def validate_transition(old, new):
 		)
 
 
-def set_stage(project, stage):
+def set_stage(project, stage, ignore_permissions=False):
 	"""Change the stage through an action. Every API must use this."""
 	doc = project if isinstance(project, Document) else frappe.get_doc("Project", project)
 	validate_transition(doc.garage_stage, stage)
 	frappe.flags[STAGE_FLAG] = True
 	try:
 		doc.garage_stage = stage
-		doc.save()
+		doc.save(ignore_permissions=ignore_permissions)
 	finally:
 		frappe.flags[STAGE_FLAG] = False
 

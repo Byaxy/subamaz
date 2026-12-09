@@ -1,12 +1,17 @@
 import frappe
 from frappe import _
-from frappe.utils import add_days, flt, now_datetime, nowdate
+from frappe.utils import add_days, cint, flt, now_datetime, nowdate
 
 from subamaz.garage.project import make_project_name, set_stage
 
 CHECKIN_ROLES = ("Garage Manager", "Garage Reception", "Garage Service Advisor")
 QUOTE_ROLES = ("Garage Manager", "Garage Service Advisor")
 BILLING_ROLES = ("Garage Manager", "Garage Service Advisor", "Garage Accountant")
+START_ROLES = ("Garage Manager", "Garage Service Advisor")
+WORK_ROLES = ("Garage Manager", "Garage Service Advisor", "Garage Technician")
+QC_ROLES = ("Garage Manager", "Garage Service Advisor")
+BUY_ROLES = ("Garage Manager", "Garage Service Advisor", "Garage Accountant")
+WORKING_STAGES = ("Approved", "In Repair", "Quality Check", "Ready")
 SUBMITTED_DOCS = (
 	"Quotation",
 	"Sales Order",
@@ -233,6 +238,247 @@ def cancel_checkin(project):
 	doc.status = "Cancelled"
 	doc.save()
 	return {"project": doc.name, "stage": "Cancelled"}
+
+
+@frappe.whitelist(methods=["POST"])
+def start_work(project, technician=None):
+	_require(*START_ROLES)
+	doc = _get("Project", project, "write")
+	if doc.garage_stage not in ("Approved", "In Repair"):
+		frappe.throw(_("Work can only start on an approved job."))
+	if not frappe.db.exists("Sales Order", {"project": doc.name, "docstatus": 1}):
+		frappe.throw(_("Approve a Sales Order before starting work."))
+	added = _seed_work_items(doc)
+	if technician:
+		doc.technician = technician
+	if not doc.work_started_on:
+		doc.work_started_on = now_datetime()
+	doc.save()
+	if doc.garage_stage == "Approved":
+		set_stage(doc, "In Repair")
+	return {"project": doc.name, "work_items": len(doc.work_items), "added": added}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_work_items(project, work_items):
+	_require(*WORK_ROLES)
+	doc = _get("Project", project)
+	if doc.garage_stage not in ("In Repair", "Quality Check"):
+		frappe.throw(_("Work items can only be edited while the job is in repair."))
+	_apply_work_items(doc, work_items)
+	doc.save(ignore_permissions=True)
+	return {"project": doc.name, "work_items": len(doc.work_items)}
+
+
+@frappe.whitelist(methods=["POST"])
+def work_done(project, work_items=None):
+	_require(*WORK_ROLES)
+	doc = _get("Project", project)
+	if doc.garage_stage != "In Repair":
+		frappe.throw(_("Work can only be marked done while the job is in repair."))
+	if work_items:
+		_apply_work_items(doc, work_items)
+	if not doc.technician:
+		frappe.throw(_("Assign a technician before marking work done."))
+	if not doc.work_items:
+		frappe.throw(_("There are no work items on this job."))
+	if any(not row.done for row in doc.work_items):
+		frappe.throw(_("Tick every work item as done before finishing."))
+	_warn_qty_mismatch(doc)
+	set_stage(doc, "Quality Check", ignore_permissions=True)
+	return {"project": doc.name, "stage": "Quality Check"}
+
+
+@frappe.whitelist(methods=["POST"])
+def qc_pass(project):
+	_require(*QC_ROLES)
+	doc = _get("Project", project, "write")
+	if doc.garage_stage != "Quality Check":
+		frappe.throw(_("Quality check can only pass from the Quality Check stage."))
+	doc.qc_result = "Passed"
+	doc.qc_by = frappe.session.user
+	doc.qc_on = now_datetime()
+	set_stage(doc, "Ready")
+	return {"project": doc.name, "stage": "Ready"}
+
+
+@frappe.whitelist(methods=["POST"])
+def qc_fail(project, qc_notes):
+	_require(*QC_ROLES)
+	if not qc_notes:
+		frappe.throw(_("Add a note explaining the quality check failure."))
+	doc = _get("Project", project, "write")
+	if doc.garage_stage != "Quality Check":
+		frappe.throw(_("Quality check can only fail from the Quality Check stage."))
+	doc.qc_result = "Failed"
+	doc.qc_by = frappe.session.user
+	doc.qc_on = now_datetime()
+	doc.qc_notes = qc_notes
+	set_stage(doc, "In Repair")
+	return {"project": doc.name, "stage": "In Repair"}
+
+
+@frappe.whitelist(methods=["POST"])
+def buy_part(
+	project,
+	supplier,
+	item_code,
+	qty=1,
+	rate=0,
+	update_stock=0,
+	is_paid=0,
+	warehouse=None,
+	mode_of_payment=None,
+):
+	_require(*BUY_ROLES)
+	doc = _get("Project", project)
+	if doc.garage_stage not in WORKING_STAGES:
+		frappe.throw(_("Parts can only be bought for an approved job."))
+	_validate_supplier(supplier, doc.company)
+	if not frappe.db.exists("Item", item_code):
+		frappe.throw(_("Item {0} not found.").format(item_code))
+	is_stock = cint(frappe.db.get_value("Item", item_code, "is_stock_item"))
+	if cint(update_stock) and not is_stock:
+		frappe.throw(_("Only stock items can be received into stock."))
+	warehouse = warehouse or frappe.db.get_single_value("Garage Settings", "parts_warehouse")
+
+	pi = frappe.new_doc("Purchase Invoice")
+	pi.company = doc.company
+	pi.supplier = supplier
+	pi.posting_date = nowdate()
+	pi.project = doc.name
+	_set_currency(pi, doc.company)
+	pi.update_stock = cint(update_stock)
+	row = {
+		"item_code": item_code,
+		"qty": flt(qty),
+		"rate": flt(rate),
+		"project": doc.name,
+		"cost_center": frappe.db.get_single_value("Garage Settings", "cost_center"),
+	}
+	if cint(update_stock):
+		row["warehouse"] = warehouse
+	else:
+		row["expense_account"] = _expense_account(doc.company)
+	pi.append("items", row)
+	if cint(is_paid):
+		pi.is_paid = 1
+		pi.paid_amount = flt(qty) * flt(rate)
+		if mode_of_payment:
+			pi.mode_of_payment = mode_of_payment
+	pi.insert()
+	return {"purchase_invoice": pi.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def extra_quotation(project, items):
+	_require(*QUOTE_ROLES)
+	return make_quotation(project, items, billing_type="Extra Work")
+
+
+@frappe.whitelist(methods=["POST"])
+def stop_job(project, reason):
+	_require("Garage Manager")
+	if not reason:
+		frappe.throw(_("A reason is required to stop a job."))
+	doc = _get("Project", project, "write")
+	if doc.garage_stage not in ("Approved", "In Repair"):
+		frappe.throw(_("Only an approved or in-repair job can be stopped."))
+	doc.add_comment("Comment", text=_("Job stopped: {0}").format(reason))
+	set_stage(doc, "Ready")
+	return {"project": doc.name, "stage": "Ready"}
+
+
+def _seed_work_items(project):
+	existing = {
+		row.sales_order_item for row in project.get("work_items") or [] if row.sales_order_item
+	}
+	orders = frappe.get_all(
+		"Sales Order", filters={"project": project.name, "docstatus": 1}, pluck="name"
+	)
+	added = 0
+	for order in orders:
+		sales_order = frappe.get_doc("Sales Order", order)
+		for item in sales_order.items:
+			if item.name in existing:
+				continue
+			project.append(
+				"work_items",
+				{
+					"qty": item.qty,
+					"description": item.item_name or item.description or item.item_code,
+					"kind": _work_kind(item.item_code),
+					"item": item.item_code,
+					"sales_order_item": item.name,
+					"done": 0,
+				},
+			)
+			existing.add(item.name)
+			added += 1
+	return added
+
+
+def _apply_work_items(doc, work_items):
+	rows = {row.name: row for row in doc.work_items}
+	for data in _rows(work_items):
+		row = rows.get(data.get("name"))
+		if not row:
+			continue
+		if "qty" in data:
+			row.qty = flt(data["qty"])
+		if "description" in data:
+			row.description = data["description"]
+		if "done" in data:
+			row.done = cint(data["done"])
+
+
+def _warn_qty_mismatch(doc):
+	approved = {}
+	orders = frappe.get_all(
+		"Sales Order", filters={"project": doc.name, "docstatus": 1}, pluck="name"
+	)
+	for order in orders:
+		for item in frappe.get_doc("Sales Order", order).items:
+			approved[item.name] = flt(item.qty)
+	mismatched = [
+		row.description
+		for row in doc.work_items
+		if row.sales_order_item in approved and flt(row.qty) != approved[row.sales_order_item]
+	]
+	if mismatched:
+		frappe.msgprint(
+			_("Quantity differs from the approved order for: {0}. Raise an Extra Quotation "
+			"for extra work, or reduce the draft invoice for less.").format(", ".join(mismatched)),
+			indicator="orange",
+		)
+
+
+def _work_kind(item_code):
+	if item_code == "Labour":
+		return "Labour"
+	if item_code == "Outsourced Work":
+		return "Outsourced"
+	if item_code == "Job Part":
+		return "Part"
+	return "Part" if cint(frappe.db.get_value("Item", item_code, "is_stock_item")) else "Other"
+
+
+def _validate_supplier(supplier, company):
+	if not supplier or not frappe.db.exists("Supplier", supplier):
+		frappe.throw(_("Select a valid supplier."))
+	if frappe.db.get_value("Supplier", supplier, "disabled"):
+		frappe.throw(_("Supplier {0} is disabled.").format(frappe.bold(supplier)))
+
+
+def _expense_account(company):
+	account = frappe.db.get_value("Company", company, "default_expense_account")
+	if not account:
+		account = frappe.db.get_value(
+			"Account", {"company": company, "root_type": "Expense", "is_group": 0}, "name"
+		)
+	if not account:
+		frappe.throw(_("Set up an Expense account for company {0}.").format(company))
+	return account
 
 
 def _build_quotation(project, items, billing_type):
