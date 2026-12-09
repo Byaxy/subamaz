@@ -58,6 +58,23 @@ frappe.ui.form.on("Project", {
 		if (["Approved", "In Repair"].includes(stage)) {
 			add_button(frm, __("Stop Job"), () => stop_job(frm));
 		}
+
+		if (stage === "Ready") {
+			add_button(frm, __("Make Invoice"), () => make_invoice(frm));
+			add_button(frm, __("Receive Payment"), () => receive_payment_dialog(frm));
+			add_button(frm, __("Make Receipt"), () => receipt_dialog(frm));
+			add_button(frm, __("Release on Credit"), () => release_credit(frm));
+			add_button(frm, __("Hand Over"), () => handover_dialog(frm));
+		}
+
+		if (stage === "Declined") {
+			add_button(frm, __("Waive Fee"), () => waive_fee(frm));
+			add_button(frm, __("Hand Over"), () => handover_dialog(frm));
+		}
+
+		if (frm.doc.job_closed) {
+			add_button(frm, __("Reopen Job"), () => reopen_job(frm));
+		}
 	},
 });
 
@@ -365,4 +382,130 @@ function stop_job(frm) {
 		__("Stop Job"),
 		__("Stop")
 	);
+}
+
+function make_invoice(frm) {
+	call(frm, "make_invoice", { project: frm.doc.name }, (message) => {
+		if (message.sales_invoice) frappe.set_route("Form", "Sales Invoice", message.sales_invoice);
+	});
+}
+
+function receive_payment_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Receive Payment"),
+		fields: [
+			{
+				fieldname: "sales_invoice",
+				fieldtype: "Link",
+				options: "Sales Invoice",
+				label: __("Invoice"),
+				reqd: 1,
+				get_query: () => ({
+					filters: { project: frm.doc.name, docstatus: 1 },
+				}),
+			},
+			{ fieldname: "amount", fieldtype: "Currency", label: __("Amount") },
+			{
+				fieldname: "mode_of_payment",
+				fieldtype: "Link",
+				options: "Mode of Payment",
+				label: __("Mode of Payment"),
+				reqd: 1,
+			},
+			{ fieldname: "reference_no", fieldtype: "Data", label: __("Reference No") },
+		],
+		primary_action_label: __("Receive"),
+		primary_action(values) {
+			call(frm, "receive_payment", values, () => dialog.hide());
+		},
+	});
+	dialog.show();
+}
+
+function receipt_dialog(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldname: "payment_entry",
+				fieldtype: "Link",
+				options: "Payment Entry",
+				label: __("Payment Entry"),
+				reqd: 1,
+				get_query: () => ({
+					filters: {
+						project: frm.doc.name,
+						docstatus: 1,
+						payment_type: "Receive",
+						custom_receipt: ["is", "not set"],
+					},
+				}),
+			},
+		],
+		(values) =>
+			call(frm, "make_receipt", { payment_entry: values.payment_entry }, (message) => {
+				if (message.receipt) frappe.set_route("Form", "Receipt", message.receipt);
+			}),
+		__("Make Receipt"),
+		__("Create")
+	);
+}
+
+function handover_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Hand Over Vehicle"),
+		fields: [
+			{ fieldname: "odometer_out", fieldtype: "Int", label: __("Odometer Out (km)"), reqd: 1 },
+			{ fieldname: "delivered_to", fieldtype: "Data", label: __("Delivered To") },
+			{ fieldname: "warranty_days", fieldtype: "Int", label: __("Warranty (days)"), default: 30 },
+			{ fieldname: "warranty_note", fieldtype: "Small Text", label: __("Warranty Note") },
+			{ fieldname: "customer_signature", fieldtype: "Signature", label: __("Customer Signature") },
+			{ fieldname: "next_service_date", fieldtype: "Date", label: __("Next Service Date") },
+			{ fieldname: "next_service_km", fieldtype: "Int", label: __("Next Service (km)") },
+		],
+		primary_action_label: __("Hand Over"),
+		primary_action(values) {
+			call(frm, "hand_over", { project: frm.doc.name, ...values }, () => dialog.hide());
+		},
+	});
+	dialog.show();
+}
+
+function waive_fee(frm) {
+	frappe.prompt(
+		[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+		(values) => call(frm, "waive_fee", { project: frm.doc.name, reason: values.reason }),
+		__("Waive Fee"),
+		__("Waive")
+	);
+}
+
+function release_credit(frm) {
+	frappe.prompt(
+		[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+		(values) => call(frm, "release_credit", { project: frm.doc.name, reason: values.reason }),
+		__("Release on Credit"),
+		__("Release")
+	);
+}
+
+function reopen_job(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Reopen Job"),
+		fields: [
+			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+			{
+				fieldname: "stage",
+				fieldtype: "Select",
+				label: __("Reopen Into"),
+				options: ["In Repair", "Ready"],
+				default: "In Repair",
+				reqd: 1,
+			},
+		],
+		primary_action_label: __("Reopen"),
+		primary_action(values) {
+			call(frm, "reopen", { project: frm.doc.name, ...values }, () => dialog.hide());
+		},
+	});
+	dialog.show();
 }

@@ -1,8 +1,9 @@
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, flt, now_datetime, nowdate
+from frappe.utils import add_days, cint, flt, getdate, now_datetime, nowdate
 
-from subamaz.garage.project import make_project_name, set_stage
+from subamaz.garage.project import STAGE_FLAG, make_project_name, set_stage
+from subamaz.garage.summary import refresh_project
 
 CHECKIN_ROLES = ("Garage Manager", "Garage Reception", "Garage Service Advisor")
 QUOTE_ROLES = ("Garage Manager", "Garage Service Advisor")
@@ -11,6 +12,7 @@ START_ROLES = ("Garage Manager", "Garage Service Advisor")
 WORK_ROLES = ("Garage Manager", "Garage Service Advisor", "Garage Technician")
 QC_ROLES = ("Garage Manager", "Garage Service Advisor")
 BUY_ROLES = ("Garage Manager", "Garage Service Advisor", "Garage Accountant")
+HANDOVER_ROLES = ("Garage Manager", "Garage Service Advisor")
 WORKING_STAGES = ("Approved", "In Repair", "Quality Check", "Ready")
 SUBMITTED_DOCS = (
 	"Quotation",
@@ -384,9 +386,344 @@ def stop_job(project, reason):
 	doc = _get("Project", project, "write")
 	if doc.garage_stage not in ("Approved", "In Repair"):
 		frappe.throw(_("Only an approved or in-repair job can be stopped."))
+	doc.job_outcome = "Stopped"
 	doc.add_comment("Comment", text=_("Job stopped: {0}").format(reason))
 	set_stage(doc, "Ready")
 	return {"project": doc.name, "stage": "Ready"}
+
+
+@frappe.whitelist(methods=["POST"])
+def make_invoice(project):
+	_require(*BILLING_ROLES)
+	doc = _get("Project", project, "write")
+	_validate_invoice_gate(doc)
+	orders = _unbilled_orders(doc.name)
+	if not orders:
+		frappe.throw(_("There are no unbilled Sales Orders on this job."))
+	invoice = _build_project_invoice(doc, orders)
+	invoice.insert()
+	refresh_project(doc.name)
+	return {"sales_invoice": invoice.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_payment(sales_invoice, amount=None, mode_of_payment=None, reference_no=None, reference_date=None):
+	_require(*BILLING_ROLES)
+	invoice = _get("Sales Invoice", sales_invoice)
+	if invoice.docstatus != 1:
+		frappe.throw(_("Submit the invoice before receiving payment."))
+	outstanding = flt(invoice.outstanding_amount)
+	if outstanding <= 0:
+		frappe.throw(_("This invoice has no outstanding amount."))
+	amount = flt(amount) if amount else outstanding
+	if amount <= 0 or amount > outstanding + 0.005:
+		frappe.throw(_("Payment amount must be between zero and the outstanding amount."))
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	payment = get_payment_entry(
+		"Sales Invoice",
+		invoice.name,
+		party_amount=amount,
+		bank_account=_payment_account(mode_of_payment, invoice.company),
+	)
+	payment.posting_date = nowdate()
+	payment.reference_no = reference_no
+	payment.reference_date = reference_date or nowdate()
+	if mode_of_payment:
+		payment.mode_of_payment = mode_of_payment
+	payment.project = invoice.get("project")
+	payment.insert()
+	payment.submit()
+	if invoice.get("project"):
+		refresh_project(invoice.project)
+	return {"payment_entry": payment.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def make_receipt(payment_entry):
+	_require(*BILLING_ROLES)
+	payment = _get("Payment Entry", payment_entry)
+	if payment.docstatus != 1 or payment.payment_type != "Receive":
+		frappe.throw(_("Only a submitted Receive payment can be receipted."))
+	if payment.get("custom_receipt"):
+		frappe.throw(
+			_("Receipt {0} already exists for this payment.").format(
+				frappe.bold(payment.custom_receipt)
+			)
+		)
+	receipt = _make_receipt(payment)
+	return {"receipt": receipt.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def hand_over(
+	project,
+	odometer_out,
+	delivered_to=None,
+	warranty_days=None,
+	warranty_note=None,
+	customer_signature=None,
+	next_service_date=None,
+	next_service_km=None,
+):
+	_require(*HANDOVER_ROLES)
+	doc = _get("Project", project, "write")
+	if doc.get("job_closed"):
+		frappe.throw(_("This job is already closed."))
+	refresh_project(doc.name)
+	doc.reload()
+	outcome = _handover_outcome(doc)
+	_validate_handover(doc, outcome, odometer_out, warranty_days)
+	_apply_handover(
+		doc,
+		outcome,
+		odometer_out,
+		delivered_to,
+		warranty_days,
+		warranty_note,
+		customer_signature,
+		next_service_date,
+		next_service_km,
+	)
+	return {"project": doc.name, "stage": "Delivered", "outcome": outcome}
+
+
+@frappe.whitelist(methods=["POST"])
+def waive_fee(project, reason):
+	_require("Garage Manager")
+	if not reason:
+		frappe.throw(_("A reason is required to waive the fee."))
+	doc = _get("Project", project, "write")
+	doc.fee_waived = 1
+	doc.fee_waived_reason = reason
+	doc.save()
+	return {"project": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def release_credit(project, reason):
+	_require("Garage Manager")
+	if not reason:
+		frappe.throw(_("A reason is required to release the car on credit."))
+	doc = _get("Project", project, "write")
+	doc.release_on_credit = 1
+	doc.release_reason = reason
+	doc.released_by = frappe.session.user
+	doc.save()
+	return {"project": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def reopen(project, reason, stage="In Repair"):
+	_require("Garage Manager")
+	if not reason:
+		frappe.throw(_("A reason is required to reopen the job."))
+	if stage not in ("In Repair", "Ready"):
+		frappe.throw(_("Reopen into In Repair or Ready."))
+	doc = _get("Project", project, "write")
+	if not doc.get("job_closed"):
+		frappe.throw(_("This job is not closed."))
+	doc.job_closed = 0
+	doc.status = "Open"
+	doc.percent_complete = 0
+	doc.add_comment("Comment", text=_("Job reopened: {0}").format(reason))
+	frappe.flags[STAGE_FLAG] = True
+	try:
+		doc.garage_stage = stage
+		doc.save()
+	finally:
+		frappe.flags[STAGE_FLAG] = False
+	return {"project": doc.name, "stage": stage}
+
+
+def _validate_invoice_gate(doc):
+	if doc.garage_stage != "Ready":
+		frappe.throw(_("Invoice only a Ready job."))
+	stopped = doc.job_outcome == "Stopped"
+	if not stopped and doc.qc_result != "Passed":
+		frappe.throw(_("Pass the quality check before invoicing."))
+	if not stopped and _undecided_quotations(doc.name):
+		frappe.throw(_("Approve or decline every quotation before invoicing."))
+
+
+def _undecided_quotations(project):
+	rows = frappe.get_all(
+		"Quotation",
+		filters={"project": project, "docstatus": ["<", 2]},
+		fields=["name", "docstatus", "status"],
+	)
+	return [
+		row.name
+		for row in rows
+		if row.docstatus == 0 or row.status not in ("Ordered", "Lost")
+	]
+
+
+def _unbilled_orders(project):
+	return frappe.get_all(
+		"Sales Order",
+		filters={"project": project, "docstatus": 1, "per_billed": ["<", 99.999]},
+		pluck="name",
+	)
+
+
+def _build_project_invoice(project, orders):
+	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+
+	warehouse = frappe.db.get_single_value("Garage Settings", "parts_warehouse")
+	invoice = None
+	for order in orders:
+		invoice = make_sales_invoice(order, target_doc=invoice)
+	invoice.update_stock = 1
+	invoice.project = project.name
+	invoice.garage_vehicle = project.garage_vehicle
+	invoice.allocate_advances_automatically = 1
+	invoice.taxes_and_charges = None
+	invoice.set("taxes", [])
+	for item in invoice.items:
+		if cint(frappe.db.get_value("Item", item.item_code, "is_stock_item")):
+			if not warehouse:
+				frappe.throw(_("Set the parts warehouse in Garage Settings."))
+			item.warehouse = warehouse
+	return invoice
+
+
+def _handover_outcome(doc):
+	if doc.job_outcome == "Stopped":
+		return "Stopped"
+	if doc.garage_stage == "Declined":
+		return "Declined"
+	if doc.visit_type == "Warranty":
+		return "Warranty"
+	return "Repaired"
+
+
+def _validate_handover(doc, outcome, odometer_out, warranty_days):
+	if odometer_out in (None, ""):
+		frappe.throw(_("Enter the odometer reading at handover."))
+	if doc.odometer_in and flt(odometer_out) < flt(doc.odometer_in):
+		frappe.throw(_("Odometer out cannot be below odometer in."))
+	if _has_draft_invoice(doc.name):
+		frappe.throw(_("Submit or delete the draft invoice before handover."))
+	if outcome in ("Repaired", "Warranty"):
+		if doc.qc_result != "Passed":
+			frappe.throw(_("Pass the quality check before handover."))
+		if warranty_days in (None, ""):
+			frappe.throw(_("Enter the warranty days (0 for none)."))
+		if not _has_submitted_order(doc.name):
+			frappe.throw(_("The job has no approved Sales Order."))
+		if not _all_orders_billed(doc.name):
+			frappe.throw(_("Every Sales Order must be fully billed before handover."))
+		_check_outstanding(doc)
+	elif outcome == "Stopped":
+		_check_outstanding(doc)
+	elif outcome == "Declined":
+		if _checkup_done(doc) and not doc.fee_waived and not doc.release_on_credit:
+			_check_outstanding(doc)
+	if outcome == "Warranty" and "Garage Manager" not in frappe.get_roles():
+		frappe.throw(_("A warranty handover needs Garage Manager confirmation."))
+
+
+def _apply_handover(
+	doc,
+	outcome,
+	odometer_out,
+	delivered_to,
+	warranty_days,
+	warranty_note,
+	customer_signature,
+	next_service_date,
+	next_service_km,
+):
+	doc.delivered_on = now_datetime()
+	doc.delivered_to = delivered_to
+	doc.odometer_out = cint(odometer_out)
+	doc.job_outcome = outcome
+	if warranty_days not in (None, ""):
+		doc.warranty_days = cint(warranty_days)
+	if doc.warranty_days:
+		doc.warranty_until = add_days(getdate(doc.delivered_on), cint(doc.warranty_days))
+	doc.warranty_note = warranty_note
+	if customer_signature:
+		doc.customer_signature = customer_signature
+	doc.next_service_date = next_service_date or _default_next_date(doc)
+	doc.next_service_km = next_service_km or _default_next_km(doc, odometer_out)
+	doc.status = "Completed"
+	doc.percent_complete = 100
+	doc.job_closed = 1
+	frappe.flags[STAGE_FLAG] = True
+	try:
+		doc.garage_stage = "Delivered"
+		doc.save()
+	finally:
+		frappe.flags[STAGE_FLAG] = False
+	_update_vehicle(doc, odometer_out)
+
+
+def _has_draft_invoice(project):
+	return bool(frappe.db.exists("Sales Invoice", {"project": project, "docstatus": 0}))
+
+
+def _has_submitted_order(project):
+	return bool(frappe.db.exists("Sales Order", {"project": project, "docstatus": 1}))
+
+
+def _all_orders_billed(project):
+	orders = frappe.get_all(
+		"Sales Order",
+		filters={"project": project, "docstatus": 1},
+		fields=["name", "per_billed", "status"],
+	)
+	for order in orders:
+		if order.status == "Closed":
+			continue
+		if flt(order.per_billed) < 99.99:
+			return False
+	return True
+
+
+def _check_outstanding(doc):
+	if flt(doc.total_outstanding_amount) > 0.005 and not doc.release_on_credit:
+		frappe.throw(_("The job has an outstanding balance. Collect payment or release on credit."))
+
+
+def _checkup_done(doc):
+	return bool(
+		doc.get("test_drive_done")
+		or doc.get("inspection_done")
+		or doc.get("computer_diagnosis_done")
+		or doc.get("diagnosis_summary")
+		or doc.get("findings")
+	)
+
+
+def _default_next_date(doc):
+	days = frappe.db.get_single_value("Garage Settings", "default_service_interval_days")
+	if not days:
+		return None
+	return add_days(getdate(doc.delivered_on), cint(days))
+
+
+def _default_next_km(doc, odometer_out):
+	interval = frappe.db.get_single_value("Garage Settings", "default_service_interval_km")
+	if not interval or odometer_out in (None, ""):
+		return None
+	return cint(odometer_out) + cint(interval)
+
+
+def _update_vehicle(doc, odometer_out):
+	values = {}
+	current = frappe.db.get_value("Garage Vehicle", doc.garage_vehicle, "current_mileage")
+	if odometer_out not in (None, "") and flt(odometer_out) >= flt(current):
+		values["current_mileage"] = cint(odometer_out)
+	if doc.next_service_date:
+		values["next_service_date"] = doc.next_service_date
+	if doc.next_service_km:
+		values["next_service_km"] = cint(doc.next_service_km)
+	if values:
+		frappe.db.set_value(
+			"Garage Vehicle", doc.garage_vehicle, values, update_modified=False
+		)
 
 
 def _seed_work_items(project):

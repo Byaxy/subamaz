@@ -17,7 +17,7 @@ TRANSITIONS = {
 	"Quality Check": {"Ready", "In Repair"},
 	"Ready": {"Delivered", "In Repair"},
 	"Declined": {"Delivered"},
-	"Delivered": set(),
+	"Delivered": {"In Repair", "Ready"},
 	"Cancelled": set(),
 }
 
