@@ -10,8 +10,8 @@ CLOSED_STATUSES = ("Completed", "Cancelled")
 # Allowed stage moves. Only whitelisted job actions change the stage.
 TRANSITIONS = {
 	"Received": {"Check-up", "Quoted", "Cancelled"},
-	"Check-up": {"Quoted", "Declined"},
-	"Quoted": {"Approved", "Declined"},
+	"Check-up": {"Quoted", "Declined", "Cancelled"},
+	"Quoted": {"Approved", "Declined", "Cancelled"},
 	"Approved": {"In Repair", "Ready", "Delivered"},
 	"In Repair": {"Quality Check", "Ready", "Delivered"},
 	"Quality Check": {"Ready", "In Repair"},

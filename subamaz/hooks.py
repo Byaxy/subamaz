@@ -76,6 +76,7 @@ web_include_css = ["/assets/subamaz/css/theme.css"]
 
 # include js in doctype views
 doctype_js = {
+	"Project": "public/js/project.js",
 	"Sales Order": "public/js/sales_order.js",
 	"Sales Invoice": "public/js/sales_invoice.js",
 	"Quotation": "public/js/quotation.js",
