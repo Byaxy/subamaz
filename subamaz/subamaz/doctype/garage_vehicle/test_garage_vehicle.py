@@ -10,7 +10,17 @@ ignore_missing_dependency_doctypes()
 
 # tests create their own Customer; skipping keeps Frappe's generator
 # out of the huge, drift-prone ERPNext/HRMS master-data graph
-IGNORE_TEST_RECORD_DEPENDENCIES = ["Customer", "Employee"]
+IGNORE_TEST_RECORD_DEPENDENCIES = [
+	"Customer",
+	"Employee",
+	"Project",
+	"Item",
+	"Item Group",
+	"UOM",
+	"Warehouse",
+	"Company",
+	"Cost Center",
+]
 
 
 class TestGarageVehicle(SubamazTestCase):
@@ -128,21 +138,27 @@ class TestGarageVehicle(SubamazTestCase):
 			).insert().name
 		return make, name
 
-	def test_current_status_select_options(self):
-		expected = [
-			"Received",
-			"Waiting Inspection",
-			"Waiting Approval",
-			"Waiting Parts",
-			"Repairing",
-			"Testing",
-			"Ready",
-			"Delivered",
-			"Cancelled",
-			"Available",
-		]
-		options = frappe.get_meta("Garage Vehicle").get_field("current_status").options.split("\n")
-		self.assertEqual(options, expected)
+	def test_year_zero_saves(self):
+		doc = self._make_vehicle()
+		doc.year = 0
+		doc.insert()
+		self.assertEqual(frappe.db.get_value("Garage Vehicle", doc.name, "year"), 0)
+
+	def test_active_project_read_only(self):
+		field = frappe.get_meta("Garage Vehicle").get_field("active_project")
+		self.assertEqual(field.fieldtype, "Link")
+		self.assertEqual(field.options, "Project")
+		self.assertTrue(field.read_only)
+		self.assertTrue(field.no_copy)
+
+	def test_legacy_fields_hidden(self):
+		meta = frappe.get_meta("Garage Vehicle")
+		for fieldname in ("current_status", "current_service_order", "current_technician"):
+			self.assertTrue(meta.get_field(fieldname).hidden, fieldname)
+
+	def test_current_mileage_relabelled(self):
+		field = frappe.get_meta("Garage Vehicle").get_field("current_mileage")
+		self.assertEqual(field.label, "Last Odometer (km)")
 
 	def _create_user(self, role):
 		email = f"test.{frappe.scrub(role)}.veh@example.com"

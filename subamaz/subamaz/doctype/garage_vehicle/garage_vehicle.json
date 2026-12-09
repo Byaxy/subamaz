@@ -15,6 +15,7 @@
   "vin",
   "type",
   "year",
+  "engine_number",
   "specifications_section",
   "fuel_type",
   "column_break_hrau",
@@ -23,8 +24,13 @@
   "customer",
   "mileage_status_section",
   "current_mileage",
-  "current_service_order",
+  "next_service_date",
+  "next_service_km",
   "column_break_zxsz",
+  "notes",
+  "garage_status_section",
+  "active_project",
+  "current_service_order",
   "current_status",
   "current_technician",
   "photos_section",
@@ -72,6 +78,11 @@
    "label": "Year"
   },
   {
+   "fieldname": "engine_number",
+   "fieldtype": "Data",
+   "label": "Engine Number"
+  },
+  {
    "fieldname": "color",
    "fieldtype": "Data",
    "label": "Color"
@@ -113,28 +124,63 @@
   {
    "fieldname": "mileage_status_section",
    "fieldtype": "Section Break",
-   "label": "Mileage & Status"
+   "label": "Mileage & Service"
   },
   {
    "description": "Cannot be lowered without Garage Manager override",
    "fieldname": "current_mileage",
    "fieldtype": "Int",
-   "label": "Current Mileage (km)"
+   "label": "Last Odometer (km)"
+  },
+  {
+   "fieldname": "next_service_date",
+   "fieldtype": "Date",
+   "label": "Next Service Date"
+  },
+  {
+   "fieldname": "next_service_km",
+   "fieldtype": "Int",
+   "label": "Next Service (km)"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "garage_status_section",
+   "fieldtype": "Section Break",
+   "label": "Garage Status"
+  },
+  {
+   "fieldname": "active_project",
+   "fieldtype": "Link",
+   "label": "Active Job",
+   "no_copy": 1,
+   "options": "Project",
+   "read_only": 1
   },
   {
    "default": "Received",
    "fieldname": "current_status",
    "fieldtype": "Select",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Current Status",
+   "hidden": 1,
+   "label": "Current Status (legacy)",
    "options": "Received\nWaiting Inspection\nWaiting Approval\nWaiting Parts\nRepairing\nTesting\nReady\nDelivered\nCancelled\nAvailable",
+   "read_only": 1
+  },
+  {
+   "fieldname": "current_service_order",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Current Service Order (legacy)",
    "read_only": 1
   },
   {
    "fieldname": "current_technician",
    "fieldtype": "Link",
-   "label": "Current Technician",
+   "hidden": 1,
+   "label": "Current Technician (legacy)",
    "options": "Employee",
    "read_only": 1
   },
@@ -172,7 +218,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 20:00:00.000000",
+ "modified": "2026-12-09 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Vehicle",

@@ -6,61 +6,125 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
-  "project_duration_threshold_days",
-  "project_cost_threshold",
-  "reminder_mileage_interval",
-  "reminder_days_interval",
-  "enable_satisfaction_survey",
-  "survey_email_body",
-  "reception_photo_requirements"
+  "company",
+  "cost_center",
+  "project_type",
+  "job_naming_series",
+  "column_break_company",
+  "parts_warehouse",
+  "default_warranty_days",
+  "default_service_interval_km",
+  "default_service_interval_days",
+  "checkup_section",
+  "enable_checkup_fee",
+  "checkup_fee_item",
+  "job_part_item",
+  "handover_section",
+  "manager_name",
+  "manager_signature",
+  "gate_pass_note"
  ],
  "fields": [
   {
-   "default": "14",
-   "description": "Auto-Project trigger for garage jobs",
-   "fieldname": "project_duration_threshold_days",
-   "fieldtype": "Int",
-   "label": "Project Duration Threshold (days)"
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
   },
   {
-   "default": "5000000",
-   "fieldname": "project_cost_threshold",
-   "fieldtype": "Currency",
-   "label": "Project Cost Threshold"
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center"
   },
   {
-   "fieldname": "reminder_mileage_interval",
-   "fieldtype": "Int",
-   "label": "Service Reminder Mileage Interval"
+   "fieldname": "project_type",
+   "fieldtype": "Link",
+   "label": "Project Type",
+   "options": "Project Type"
   },
   {
-   "fieldname": "reminder_days_interval",
+   "default": "JOB-.YYYY.-.####",
+   "fieldname": "job_naming_series",
+   "fieldtype": "Data",
+   "label": "Job Naming Series"
+  },
+  {
+   "fieldname": "parts_warehouse",
+   "fieldtype": "Link",
+   "label": "Parts Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "default": "30",
+   "fieldname": "default_warranty_days",
    "fieldtype": "Int",
-   "label": "Service Reminder Days Interval"
+   "label": "Default Warranty (days)"
+  },
+  {
+   "fieldname": "default_service_interval_km",
+   "fieldtype": "Int",
+   "label": "Default Service Interval (km)"
+  },
+  {
+   "fieldname": "default_service_interval_days",
+   "fieldtype": "Int",
+   "label": "Default Service Interval (days)"
+  },
+  {
+   "fieldname": "checkup_section",
+   "fieldtype": "Section Break",
+   "label": "Check-up"
   },
   {
    "default": "1",
-   "fieldname": "enable_satisfaction_survey",
+   "fieldname": "enable_checkup_fee",
    "fieldtype": "Check",
-   "label": "Enable Satisfaction Survey"
+   "label": "Enable Check-up Fee"
   },
   {
-   "fieldname": "survey_email_body",
-   "fieldtype": "Text Editor",
-   "label": "Survey Email Body"
+   "fieldname": "checkup_fee_item",
+   "fieldtype": "Link",
+   "label": "Check-up Fee Item",
+   "options": "Item"
   },
   {
-   "default": "Front, Rear, Interior, Dashboard",
-   "description": "Comma-separated list of required photos on vehicle arrival",
-   "fieldname": "reception_photo_requirements",
+   "fieldname": "job_part_item",
+   "fieldtype": "Link",
+   "label": "Job Part Item",
+   "options": "Item"
+  },
+  {
+   "fieldname": "handover_section",
+   "fieldtype": "Section Break",
+   "label": "Handover"
+  },
+  {
+   "fieldname": "manager_name",
+   "fieldtype": "Data",
+   "label": "Manager Name"
+  },
+  {
+   "fieldname": "manager_signature",
+   "fieldtype": "Attach Image",
+   "label": "Manager Signature"
+  },
+  {
+   "fieldname": "gate_pass_note",
    "fieldtype": "Small Text",
-   "label": "Required Arrival Photos"
+   "label": "Gate Pass Note"
+  },
+  {
+   "fieldname": "column_break_company",
+   "fieldtype": "Column Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-08-18 00:00:00.000000",
+ "modified": "2026-12-09 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Settings",

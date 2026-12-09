@@ -26,6 +26,7 @@ IGNORE_TEST_RECORD_DEPENDENCIES = [
 	"Landed Cost Voucher",
 	"Journal Entry",
 	"Payment Entry",
+	"Project",
 ]
 
 

@@ -30,7 +30,8 @@ class GarageVehicle(Document):
 			)
 
 	def validate_year(self):
-		if self.year in (None, ""):
+		# Int columns store 0 for empty, so treat 0 as "no year".
+		if not self.year:
 			return
 		top = getdate().year + 1
 		if not 1900 <= int(self.year) <= top:
