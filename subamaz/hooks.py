@@ -108,10 +108,9 @@ doctype_list_js = {"Expense": "public/js/expense_list.js"}
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "subamaz.utils.jinja_methods",
-# 	"filters": "subamaz.utils.jinja_filters"
-# }
+jinja = {
+	"methods": ["subamaz.api.print"],
+}
 
 # Installation
 # ------------

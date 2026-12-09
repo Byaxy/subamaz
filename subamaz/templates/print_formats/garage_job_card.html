@@ -1,0 +1,80 @@
+{%- set branding_name = frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz Auto" -%}
+{%- set address = frappe.db.get_single_value("Garage Branding Settings", "address") or "" -%}
+{%- set phone = frappe.db.get_single_value("Garage Branding Settings", "phone") or "" -%}
+{%- set email = frappe.db.get_single_value("Garage Branding Settings", "email") or "" -%}
+{%- set vehicle = frappe.db.get_value(
+	"Garage Vehicle", doc.garage_vehicle,
+	["registration_number", "make", "model", "year", "vin", "engine_number"], as_dict=True
+) if doc.garage_vehicle else None -%}
+{%- set customer = frappe.db.get_value("Customer", doc.customer, ["customer_name"], as_dict=True) if doc.customer else None -%}
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+	@page { size: A4; margin: 12mm; }
+	body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1f2937; font-size: 10pt; }
+	.suba-head { border-bottom: 3px solid #1A2E72; padding-bottom: 8px; margin-bottom: 14px; }
+	.suba-head h1 { margin: 0; font-size: 18pt; color: #1A2E72; letter-spacing: .5px; }
+	.suba-head .meta { color: #4b5563; font-size: 8.5pt; margin-top: 4px; }
+	.suba-title { text-align: center; font-size: 14pt; font-weight: 700; letter-spacing: 2px; margin: 10px 0 14px; }
+	.grid { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+	.grid td { padding: 4px 6px; vertical-align: top; }
+	.grid .label { color: #6b7280; font-size: 8pt; text-transform: uppercase; letter-spacing: .5px; }
+	.grid .value { font-size: 10pt; font-weight: 600; }
+	table.items { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+	table.items th { background: #1A2E72; color: #fff; text-align: left; padding: 6px 8px; font-size: 8.5pt; }
+	table.items td { border-bottom: 1px solid #e5e7eb; padding: 6px 8px; vertical-align: top; }
+	table.items td.qty { width: 12%; text-align: center; }
+	.notes { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 10px; min-height: 40px; }
+	.section-label { color: #1A2E72; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin: 12px 0 4px; }
+	.foot { margin-top: 18px; color: #6b7280; font-size: 8pt; border-top: 1px solid #e5e7eb; padding-top: 6px; }
+</style>
+</head>
+<body>
+	<div class="suba-head">
+		<h1>{{ branding_name }}</h1>
+		<div class="meta">{{ address }}{% if phone %} · {{ phone }}{% endif %}{% if email %} · {{ email }}{% endif %}</div>
+	</div>
+
+	<div class="suba-title">JOB CARD</div>
+
+	<table class="grid">
+		<tr>
+			<td><div class="label">Job No</div><div class="value">{{ doc.name }}</div></td>
+			<td><div class="label">Date</div><div class="value">{{ frappe.utils.format_date(doc.received_on) if doc.received_on else "—" }}</div></td>
+			<td><div class="label">Technician</div><div class="value">{{ doc.technician or "—" }}</div></td>
+		</tr>
+		<tr>
+			<td><div class="label">Customer</div><div class="value">{{ customer.customer_name if customer else "—" }}</div></td>
+			<td><div class="label">Vehicle</div><div class="value">{{ vehicle.registration_number if vehicle else "—" }}</div></td>
+			<td><div class="label">Make / Model</div><div class="value">{{ ((vehicle.make or "") ~ " " ~ (vehicle.model or "")).strip() if vehicle else "—" }}</div></td>
+		</tr>
+		<tr>
+			<td><div class="label">VIN</div><div class="value">{{ vehicle.vin if vehicle and vehicle.vin else "—" }}</div></td>
+			<td><div class="label">Engine No</div><div class="value">{{ vehicle.engine_number if vehicle and vehicle.engine_number else "—" }}</div></td>
+			<td><div class="label">Time In / Out</div><div class="value">{{ frappe.utils.format_datetime(doc.received_on, "dd-MM-yyyy HH:mm") if doc.received_on else "—" }} / {{ frappe.utils.format_datetime(doc.delivered_on, "dd-MM-yyyy HH:mm") if doc.delivered_on else "—" }}</div></td>
+		</tr>
+	</table>
+
+	<div class="section-label">Customer Instructions</div>
+	<div class="notes">{{ doc.customer_complaint or "—" }}</div>
+
+	<div class="section-label">Work (Qty and Description)</div>
+	<table class="items">
+		<thead><tr><th>QTY</th><th>DESCRIPTION</th></tr></thead>
+		<tbody>
+			{% for row in doc.work_items %}
+			<tr>
+				<td class="qty">{{ frappe.utils.fmt_money(row.qty or 0, precision=2).rstrip("0").rstrip(".") }}</td>
+				<td>{{ row.description or row.item or "" }}</td>
+			</tr>
+			{% else %}
+			<tr><td colspan="2">No work items recorded.</td></tr>
+			{% endfor %}
+		</tbody>
+	</table>
+
+	<div class="foot">Customer consent is the approved quotation. This card carries no prices.</div>
+</body>
+</html>
