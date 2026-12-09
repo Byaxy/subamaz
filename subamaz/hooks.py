@@ -58,7 +58,11 @@ fixtures = [
 
 # include js, css files in header of desk.html
 app_include_css = ["/assets/subamaz/css/theme.css"]
-app_include_js = ["/assets/subamaz/js/theme.js", "/assets/subamaz/js/vehicle_action.js"]
+app_include_js = [
+	"/assets/subamaz/js/theme.js",
+	"/assets/subamaz/js/vehicle_action.js",
+	"/assets/subamaz/js/backfill.js",
+]
 
 # include js, css files in header of web template
 web_include_css = ["/assets/subamaz/css/theme.css"]

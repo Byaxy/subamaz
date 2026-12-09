@@ -4,6 +4,11 @@
 frappe.ui.form.on("Garage Vehicle", {
 	refresh(frm) {
 		if (frm.is_new()) return;
+		frm.add_custom_button(
+			__("Sync History"),
+			() => subamaz.backfill.sync_history(frm),
+			__("Garage")
+		);
 		if (frm.doc.active_project) {
 			frm.add_custom_button(__("Open Active Job"), () =>
 				frappe.set_route("Form", "Project", frm.doc.active_project)
