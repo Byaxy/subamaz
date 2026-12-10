@@ -864,6 +864,11 @@ def _make_sales_order(quotation):
 	order.garage_billing_type = quotation.garage_billing_type
 	order.taxes_and_charges = None
 	order.set("taxes", [])
+	warehouse = frappe.db.get_single_value("Garage Settings", "parts_warehouse")
+	for item in order.items:
+		if cint(frappe.db.get_value("Item", item.item_code, "is_stock_item")):
+			item.warehouse = warehouse
+	order.set_warehouse = warehouse
 	order.insert()
 	order.submit()
 	return order

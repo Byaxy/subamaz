@@ -137,6 +137,12 @@ class TestGarageProject(SubamazTestCase):
 class TestGarageExpense(ExpenseTestCase):
 	def setUp(self):
 		super().setUp()
+		# Garage jobs are forced to the garage company, so post the expense there too.
+		self.company = "SubaMaz"
+		self.currency = "UGX"
+		self.expense_account = "Administrative Expenses - SM"
+		self.cost_center = "Main - SM"
+		self._ensure_cash_mode()
 		suffix = frappe.generate_hash(length=5)
 		self.customer = frappe.get_doc(
 			{"doctype": "Customer", "customer_name": f"Garage Expense {suffix}"}

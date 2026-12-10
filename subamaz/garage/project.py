@@ -52,8 +52,11 @@ def set_defaults(doc):
 	settings = frappe.get_single("Garage Settings")
 	if not doc.get("project_type"):
 		doc.project_type = settings.project_type or "Vehicle Repair"
-	if not doc.get("company") and settings.company:
+	if settings.company:
+		# Garage jobs always use the garage company, never the operator's default.
 		doc.company = settings.company
+	if not doc.get("cost_center") and settings.cost_center:
+		doc.cost_center = settings.cost_center
 	doc.percent_complete_method = "Manual"
 	if not doc.get("naming_series"):
 		doc.naming_series = settings.job_naming_series or "JOB-.YYYY.-.####"

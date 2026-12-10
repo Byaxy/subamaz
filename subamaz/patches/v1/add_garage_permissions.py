@@ -115,6 +115,12 @@ def execute():
 	_grant("Item", "Garage Service Advisor", READ)
 	_grant("Warehouse", "Garage Service Advisor", READ)
 	_grant("Quotation Lost Reason", "Garage Service Advisor", READ)
+	for role in ("Garage Manager", "Garage Service Advisor", "Garage Supervisor"):
+		_grant("Employee", role, READ)
+		_grant("Account", role, READ)
+		_grant("Cost Center", role, READ)
+		_grant("Mode of Payment", role, READ)
+		_grant("Supplier", role, READ)
 
 
 def _grant(doctype, role, ptypes):

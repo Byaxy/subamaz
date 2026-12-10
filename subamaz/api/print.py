@@ -11,9 +11,11 @@ def get_manager_signature():
 	if not file_url:
 		return ""
 	try:
-		content, filename = get_file(file_url)
+		filename, content = get_file(file_url)
 	except Exception:
 		return ""
+	if isinstance(content, str):
+		content = content.encode()
 	mime = mimetypes.guess_type(filename or file_url)[0] or "image/png"
 	encoded = base64.b64encode(content).decode()
 	return f"data:{mime};base64,{encoded}"
