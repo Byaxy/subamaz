@@ -37,6 +37,30 @@ class TestGarageSchema(SubamazTestCase):
 		self.assertFalse(field.no_copy)
 		self.assertTrue(field.allow_on_submit)
 
+	def test_quotation_garage_layout(self):
+		meta = frappe.get_meta("Quotation")
+		order = [field.fieldname for field in meta.fields]
+		expected = [
+			"amended_from",
+			"garage_section",
+			"garage_vehicle",
+			"project",
+			"garage_billing_type",
+			"garage_column_break_1",
+			"approval_method",
+			"approved_by_name",
+			"approved_on",
+			"garage_column_break_2",
+			"consent_attachment",
+			"approval_notes",
+		]
+		start = order.index("amended_from")
+		self.assertEqual(order[start : start + len(expected)], expected)
+		self.assertEqual(meta.get_field("garage_section").fieldtype, "Section Break")
+		self.assertEqual(meta.get_field("garage_section").label, "Garage Job")
+		self.assertEqual(meta.get_field("garage_column_break_1").fieldtype, "Column Break")
+		self.assertEqual(meta.get_field("garage_column_break_2").fieldtype, "Column Break")
+
 	def test_sales_invoice_checkup_flag(self):
 		self.assertTrue(frappe.get_meta("Sales Invoice").has_field("is_checkup_fee"))
 
