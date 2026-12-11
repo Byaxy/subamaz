@@ -7,6 +7,7 @@ from subamaz.api.garage import (
 	check_in,
 	checkup_fee_invoice,
 	decline,
+	get_item_rate,
 	make_quotation,
 	receive_deposit,
 	send_quotation,
@@ -51,6 +52,45 @@ class TestGarageFlow(SubamazTestCase):
 				}
 			).insert(ignore_permissions=True)
 
+	def _make_priced_item(self):
+		suffix = frappe.generate_hash(length=6)
+		code = f"_Test Garage Rate {suffix}"
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": code,
+				"item_name": "Garage Rate Item",
+				"item_group": "Garage Services",
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+				"is_sales_item": 1,
+			}
+		).insert()
+		price_list = f"_Test Garage Selling {suffix}"
+		frappe.get_doc(
+			{
+				"doctype": "Price List",
+				"price_list_name": price_list,
+				"selling": 1,
+				"currency": "UGX",
+				"enabled": 1,
+			}
+		).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Item Price",
+				"item_code": code,
+				"price_list": price_list,
+				"price_list_rate": 77777,
+				"uom": "Nos",
+				"currency": "UGX",
+				"selling": 1,
+			}
+		).insert()
+		self.customer.default_price_list = price_list
+		self.customer.save()
+		return code, price_list
+
 	def _check_in(self, vehicle=None):
 		return check_in(
 			(vehicle or self.vehicle).name,
@@ -68,6 +108,37 @@ class TestGarageFlow(SubamazTestCase):
 		)["quotation"]
 		send_quotation(quotation)
 		return project, quotation
+
+	def test_get_item_rate_from_customer_price_list(self):
+		code, price_list = self._make_priced_item()
+		project = self._check_in()
+		result = get_item_rate(code, project)
+		self.assertEqual(result["rate"], 77777)
+		self.assertEqual(result["price_list_rate"], 77777)
+		self.assertEqual(result["selling_price_list"], price_list)
+
+	def test_make_quotation_autofills_rate(self):
+		code, price_list = self._make_priced_item()
+		project = self._check_in()
+		quotation = frappe.get_doc(
+			"Quotation",
+			make_quotation(project, items=[{"item_code": code, "qty": 1}])["quotation"],
+		)
+		self.assertEqual(quotation.selling_price_list, price_list)
+		self.assertEqual(quotation.items[0].rate, 77777)
+		self.assertEqual(quotation.items[0].price_list_rate, 77777)
+
+	def test_make_quotation_keeps_explicit_rate(self):
+		code, _price_list = self._make_priced_item()
+		project = self._check_in()
+		quotation = frappe.get_doc(
+			"Quotation",
+			make_quotation(
+				project, items=[{"item_code": code, "qty": 1, "rate": 12345}]
+			)["quotation"],
+		)
+		self.assertEqual(quotation.items[0].rate, 12345)
+		self.assertEqual(quotation.items[0].price_list_rate, 77777)
 
 	def test_check_in_creates_project(self):
 		project = frappe.get_doc("Project", self._check_in())

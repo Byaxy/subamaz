@@ -103,6 +103,23 @@ def make_quotation(project, items, billing_type="Repair"):
 	return {"quotation": quotation.name}
 
 
+@frappe.whitelist()
+def get_item_rate(item_code, project, qty=1):
+	"""Return the selling price list rate for an item on a garage job."""
+	project_doc = _get("Project", project)
+	if not item_code:
+		frappe.throw(_("Select an item first."))
+	price_list = _selling_price_list(project_doc.customer)
+	details = _item_details_for(project_doc, item_code, qty, price_list)
+	return {
+		"rate": flt(details.get("rate") or details.get("price_list_rate")),
+		"price_list_rate": flt(details.get("price_list_rate")),
+		"description": details.get("description"),
+		"uom": details.get("uom"),
+		"selling_price_list": price_list,
+	}
+
+
 @frappe.whitelist(methods=["POST"])
 def send_quotation(quotation):
 	_require(*QUOTE_ROLES)
@@ -827,22 +844,33 @@ def _build_quotation(project, items, billing_type):
 	quotation.garage_vehicle = project.garage_vehicle
 	quotation.garage_billing_type = billing_type
 	_set_currency(quotation, project.company)
+	price_list = _selling_price_list(project.customer)
+	if price_list:
+		quotation.selling_price_list = price_list
 	for row in items:
-		quotation.append("items", _quotation_row(row))
+		quotation.append("items", _quotation_row(row, project, price_list))
 	return quotation
 
 
-def _quotation_row(row):
+def _quotation_row(row, project, price_list):
 	item_code = row.get("item_code")
 	if not item_code:
 		frappe.throw(_("Every quotation row needs an item."))
 	uom = frappe.db.get_value("Item", item_code, "stock_uom")
+	details = _item_details_for(project, item_code, row.get("qty"), price_list)
+	explicit_rate = row.get("rate") not in (None, "")
+	rate = flt(row.get("rate")) if explicit_rate else flt(
+		details.get("rate") or details.get("price_list_rate")
+	)
 	return {
 		"item_code": item_code,
 		"item_name": frappe.db.get_value("Item", item_code, "item_name"),
-		"description": row.get("description") or frappe.db.get_value("Item", item_code, "description"),
+		"description": row.get("description")
+		or details.get("description")
+		or frappe.db.get_value("Item", item_code, "description"),
 		"qty": flt(row.get("qty")) or 1,
-		"rate": flt(row.get("rate")),
+		"rate": rate,
+		"price_list_rate": flt(details.get("price_list_rate")),
 		"uom": uom,
 		"stock_uom": uom,
 		"conversion_factor": 1,
@@ -933,6 +961,48 @@ def _payment_account(mode_of_payment, company):
 			)
 		)
 	return account["account"]
+
+
+def _selling_price_list(customer):
+	price_list = None
+	if customer and frappe.db.exists("Customer", customer):
+		from erpnext.accounts.party import get_default_price_list
+
+		price_list = get_default_price_list(frappe.get_cached_doc("Customer", customer))
+	return price_list or frappe.db.get_single_value("Selling Settings", "selling_price_list")
+
+
+def _item_details_for(project, item_code, qty, price_list):
+	from erpnext.stock.get_item_details import get_item_details
+
+	currency = frappe.db.get_value("Company", project.company, "default_currency")
+	price_list_currency = (
+		frappe.db.get_value("Price List", price_list, "currency") if price_list else currency
+	)
+	plc_conversion_rate = 1
+	if price_list_currency and price_list_currency != currency:
+		from erpnext.setup.utils import get_exchange_rate
+
+		plc_conversion_rate = (
+			get_exchange_rate(price_list_currency, currency, nowdate()) or 1
+		)
+	return get_item_details(
+		{
+			"item_code": item_code,
+			"customer": project.customer,
+			"company": project.company,
+			"currency": currency,
+			"conversion_rate": 1,
+			"price_list": price_list,
+			"selling_price_list": price_list,
+			"price_list_currency": price_list_currency or currency,
+			"plc_conversion_rate": plc_conversion_rate,
+			"doctype": "Quotation",
+			"transaction_date": nowdate(),
+			"qty": flt(qty) or 1,
+			"uom": frappe.db.get_value("Item", item_code, "stock_uom"),
+		}
+	)
 
 
 def _set_currency(doc, company):

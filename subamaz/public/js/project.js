@@ -114,7 +114,33 @@ function quotation_dialog(frm, billing_type) {
 				label: __("Items"),
 				in_place_edit: true,
 				fields: [
-					{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1 },
+					{
+						fieldname: "item_code",
+						fieldtype: "Link",
+						options: "Item",
+						label: __("Item"),
+						in_list_view: 1,
+						reqd: 1,
+						onchange: function () {
+							const grid_row = this.grid_row || this.layout?.grid_row;
+							const row = grid_row && grid_row.doc;
+							if (!row || !row.item_code) return;
+							const item_code = row.item_code;
+							frappe.call({
+								method: "subamaz.api.garage.get_item_rate",
+								args: { item_code, project: frm.doc.name, qty: row.qty || 1 },
+								callback: (r) => {
+									if (!r.message || row.item_code !== item_code) return;
+									row.rate = r.message.rate || 0;
+									if (!row.description) {
+										row.description = r.message.description || "";
+									}
+									grid_row.refresh_field("rate");
+									grid_row.refresh_field("description");
+								},
+							});
+						},
+					},
 					{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), default: 1, in_list_view: 1 },
 					{ fieldname: "rate", fieldtype: "Currency", label: __("Rate"), in_list_view: 1 },
 					{ fieldname: "description", fieldtype: "Small Text", label: __("Description"), in_list_view: 1 },
