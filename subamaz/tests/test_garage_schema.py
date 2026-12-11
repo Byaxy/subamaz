@@ -37,6 +37,88 @@ class TestGarageSchema(SubamazTestCase):
 		self.assertFalse(field.no_copy)
 		self.assertTrue(field.allow_on_submit)
 
+	def test_project_garage_tab_layout(self):
+		meta = frappe.get_meta("Project")
+		order = [field.fieldname for field in meta.fields]
+		start = order.index("garage_tab")
+		next_tab = next(
+			i
+			for i, fieldname in enumerate(order)
+			if i > start and meta.get_field(fieldname).fieldtype == "Tab Break"
+		)
+		expected = [
+			"garage_tab",
+			"garage_intake_section",
+			"garage_vehicle",
+			"garage_stage",
+			"visit_type",
+			"rework_of",
+			"brought_by",
+			"garage_intake_col_1",
+			"received_on",
+			"odometer_in",
+			"fuel_level",
+			"waiting_parts",
+			"brought_by_phone",
+			"garage_intake_notes_section",
+			"customer_complaint",
+			"items_left_in_car",
+			"photos",
+			"garage_checkup_section",
+			"test_drive_done",
+			"inspection_done",
+			"computer_diagnosis_done",
+			"garage_checkup_col_1",
+			"scan_report",
+			"garage_diagnosis_section",
+			"findings",
+			"diagnosis_summary",
+			"garage_workshop_section",
+			"technician",
+			"work_started_on",
+			"garage_workshop_col_1",
+			"qc_result",
+			"qc_by",
+			"qc_on",
+			"garage_work_items_section",
+			"work_items",
+			"work_done",
+			"qc_notes",
+			"garage_handover_section",
+			"delivered_on",
+			"delivered_to",
+			"odometer_out",
+			"job_outcome",
+			"warranty_days",
+			"garage_handover_col_1",
+			"next_service_date",
+			"next_service_km",
+			"warranty_until",
+			"customer_signature",
+			"garage_release_section",
+			"fee_waived",
+			"release_on_credit",
+			"garage_release_col_1",
+			"released_by",
+			"garage_release_notes_section",
+			"warranty_note",
+			"fee_waived_reason",
+			"release_reason",
+			"garage_summary_section",
+			"is_backfilled",
+			"payment_status",
+			"job_closed",
+			"garage_summary_col_1",
+			"total_outstanding_amount",
+			"other_direct_cost",
+			"job_profit",
+			"garage_summary_note_section",
+			"backfill_note",
+		]
+		self.assertEqual(order[start:next_tab], expected)
+		self.assertEqual(meta.get_field("garage_tab").fieldtype, "Tab Break")
+		self.assertEqual(meta.get_field("garage_tab").label, "Garage Job")
+
 	def test_quotation_garage_layout(self):
 		meta = frappe.get_meta("Quotation")
 		order = [field.fieldname for field in meta.fields]

@@ -18,6 +18,7 @@ subamaz.patches.v1.remove_garage_dashboard_link
 subamaz.patches.v1.remove_petty_cash_log
 subamaz.patches.v1.add_garage_custom_fields
 subamaz.patches.v1.reorder_quotation_garage_fields
+subamaz.patches.v1.reorder_project_garage_fields
 subamaz.patches.v1.seed_garage_masters
 subamaz.patches.v1.add_garage_permissions
 subamaz.patches.v1.create_garage_kanban
