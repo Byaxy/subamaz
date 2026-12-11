@@ -29,6 +29,9 @@ class TestGarageSettings(SubamazTestCase):
 			"enable_satisfaction_survey",
 			"survey_email_body",
 			"reception_photo_requirements",
+			"job_part_item",
+			"manager_name",
+			"manager_signature",
 		):
 			self.assertIsNone(meta.get_field(fieldname), fieldname)
 

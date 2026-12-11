@@ -104,7 +104,6 @@ def _seed_garage_settings():
 		"parts_warehouse": warehouse,
 		"enable_checkup_fee": 1,
 		"checkup_fee_item": "Check-up Fee",
-		"job_part_item": "Job Part",
 		"default_warranty_days": 30,
 	}
 	for field, value in values.items():

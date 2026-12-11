@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import now_datetime
 
-from subamaz.api.print import checkup_signed, gate_pass_allowed, get_manager_signature
+from subamaz.api.print import gate_pass_allowed
 from subamaz.testing import SubamazTestCase
 
 
@@ -52,7 +52,7 @@ class TestGaragePrint(SubamazTestCase):
 		self.assertNotIn("AMOUNT", html)
 		self.assertNotIn("RATE", html)
 
-	def test_checkup_report_shows_findings_and_signature_state(self):
+	def test_checkup_report_shows_findings(self):
 		project = self._project(stage="Check-up")
 		project.append(
 			"findings",
@@ -62,20 +62,12 @@ class TestGaragePrint(SubamazTestCase):
 		html = frappe.get_print("Project", project.name, print_format="Garage Check-up Report")
 		self.assertIn("CHECK-UP REPORT", html)
 		self.assertIn("Worn brake pads", html)
-		self.assertIn("Not signed", html)
 
 		project.diagnosis_summary = "Front pads need replacement."
 		project.save()
 		html = frappe.get_print("Project", project.name, print_format="Garage Check-up Report")
-		self.assertNotIn("Not signed", html)
 		self.assertNotIn("Customer Signature", html)
 		self.assertIn("Front pads need replacement.", html)
-
-	def test_checkup_signed_helper(self):
-		project = self._project()
-		self.assertFalse(checkup_signed(project))
-		project.diagnosis_summary = "Done"
-		self.assertTrue(checkup_signed(project))
 
 	def test_gate_pass_blocked_until_handover(self):
 		project = self._project()
@@ -100,10 +92,6 @@ class TestGaragePrint(SubamazTestCase):
 		self.assertIn("GATE PASS", html)
 		self.assertIn("Goods checked by the customer.", html)
 		self.assertNotIn("Customer Signature", html)
-
-	def test_manager_signature_blank_without_file(self):
-		frappe.db.set_single_value("Garage Settings", "manager_signature", None)
-		self.assertEqual(get_manager_signature(), "")
 
 	def test_kanban_board_and_drag_rejected(self):
 		board = frappe.get_doc("Kanban Board", "Garage Jobs")

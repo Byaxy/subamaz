@@ -18,10 +18,7 @@
   "checkup_section",
   "enable_checkup_fee",
   "checkup_fee_item",
-  "job_part_item",
   "handover_section",
-  "manager_name",
-  "manager_signature",
   "gate_pass_note"
  ],
  "fields": [
@@ -91,25 +88,9 @@
    "options": "Item"
   },
   {
-   "fieldname": "job_part_item",
-   "fieldtype": "Link",
-   "label": "Job Part Item",
-   "options": "Item"
-  },
-  {
    "fieldname": "handover_section",
    "fieldtype": "Section Break",
    "label": "Handover"
-  },
-  {
-   "fieldname": "manager_name",
-   "fieldtype": "Data",
-   "label": "Manager Name"
-  },
-  {
-   "fieldname": "manager_signature",
-   "fieldtype": "Attach Image",
-   "label": "Manager Signature"
   },
   {
    "fieldname": "gate_pass_note",

@@ -7,7 +7,6 @@
 	["registration_number", "make", "model", "year", "vin"], as_dict=True
 ) if doc.garage_vehicle else None -%}
 {%- set customer = frappe.db.get_value("Customer", doc.customer, ["customer_name"], as_dict=True) if doc.customer else None -%}
-{%- set signed = checkup_signed(doc) -%}
 <!DOCTYPE html>
 <html>
 <head>
@@ -29,11 +28,6 @@
 	table.items td { border-bottom: 1px solid #e5e7eb; padding: 6px 8px; vertical-align: top; }
 	.checks span { display: inline-block; margin-right: 16px; }
 	.notes { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 10px; min-height: 50px; white-space: pre-wrap; }
-	.sign-row { width: 100%; margin-top: 26px; }
-	.sign-row td { width: 50%; padding-right: 20px; vertical-align: bottom; }
-	.sign-line { border-top: 1px solid #374151; padding-top: 4px; color: #4b5563; font-size: 8.5pt; }
-	.sign-img { max-height: 60px; max-width: 220px; }
-	.pending { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 8px 10px; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -83,19 +77,5 @@
 
 	<div class="section-label">Diagnosis Summary</div>
 	<div class="notes">{{ doc.diagnosis_summary or "—" }}</div>
-
-	{% if signed %}
-	<table class="sign-row">
-		<tr>
-			<td>
-				{% set manager_sig = get_manager_signature() %}
-				{% if manager_sig %}<img class="sign-img" src="{{ manager_sig }}" alt="">{% endif %}
-				<div class="sign-line">{{ get_manager_name() or "Manager" }}</div>
-			</td>
-		</tr>
-	</table>
-	{% else %}
-	<div class="pending">Not signed — the diagnosis summary must be completed before signing.</div>
-	{% endif %}
 </body>
 </html>
