@@ -85,10 +85,6 @@
 	<table class="sign-row">
 		<tr>
 			<td>
-				{% if doc.customer_signature %}<img class="sign-img" src="{{ signature_src(doc.customer_signature) }}" alt="">{% endif %}
-				<div class="sign-line">Customer Signature</div>
-			</td>
-			<td>
 				{% set manager_sig = get_manager_signature() %}
 				{% if manager_sig %}<img class="sign-img" src="{{ manager_sig }}" alt="">{% endif %}
 				<div class="sign-line">{{ get_manager_name() or "Manager" }}</div>

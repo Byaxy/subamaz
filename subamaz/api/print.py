@@ -25,13 +25,6 @@ def get_manager_name():
 	return frappe.db.get_single_value("Garage Settings", "manager_name") or ""
 
 
-def signature_src(value):
-	if not value:
-		return ""
-	value = str(value)
-	return value if value.startswith("data:") else f"data:image/png;base64,{value}"
-
-
 def gate_pass_allowed(project):
 	doc = frappe.get_doc("Project", project)
 	return bool(doc.job_closed and doc.garage_stage == "Delivered")

@@ -462,7 +462,6 @@ def hand_over(
 	delivered_to=None,
 	warranty_days=None,
 	warranty_note=None,
-	customer_signature=None,
 	next_service_date=None,
 	next_service_km=None,
 ):
@@ -481,7 +480,6 @@ def hand_over(
 		delivered_to,
 		warranty_days,
 		warranty_note,
-		customer_signature,
 		next_service_date,
 		next_service_km,
 	)
@@ -631,7 +629,6 @@ def _apply_handover(
 	delivered_to,
 	warranty_days,
 	warranty_note,
-	customer_signature,
 	next_service_date,
 	next_service_km,
 ):
@@ -644,8 +641,6 @@ def _apply_handover(
 	if doc.warranty_days:
 		doc.warranty_until = add_days(getdate(doc.delivered_on), cint(doc.warranty_days))
 	doc.warranty_note = warranty_note
-	if customer_signature:
-		doc.customer_signature = customer_signature
 	doc.next_service_date = next_service_date or _default_next_date(doc)
 	doc.next_service_km = next_service_km or _default_next_km(doc, odometer_out)
 	doc.status = "Completed"

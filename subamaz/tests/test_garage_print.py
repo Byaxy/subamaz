@@ -68,7 +68,7 @@ class TestGaragePrint(SubamazTestCase):
 		project.save()
 		html = frappe.get_print("Project", project.name, print_format="Garage Check-up Report")
 		self.assertNotIn("Not signed", html)
-		self.assertIn("Customer Signature", html)
+		self.assertNotIn("Customer Signature", html)
 		self.assertIn("Front pads need replacement.", html)
 
 	def test_checkup_signed_helper(self):
@@ -99,7 +99,7 @@ class TestGaragePrint(SubamazTestCase):
 		self.assertNotIn("NOT VALID", html)
 		self.assertIn("GATE PASS", html)
 		self.assertIn("Goods checked by the customer.", html)
-		self.assertIn("Customer Signature", html)
+		self.assertNotIn("Customer Signature", html)
 
 	def test_manager_signature_blank_without_file(self):
 		frappe.db.set_single_value("Garage Settings", "manager_signature", None)

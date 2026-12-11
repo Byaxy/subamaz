@@ -458,7 +458,6 @@ function handover_dialog(frm) {
 			{ fieldname: "delivered_to", fieldtype: "Data", label: __("Delivered To") },
 			{ fieldname: "warranty_days", fieldtype: "Int", label: __("Warranty (days)"), default: 30 },
 			{ fieldname: "warranty_note", fieldtype: "Small Text", label: __("Warranty Note") },
-			{ fieldname: "customer_signature", fieldtype: "Signature", label: __("Customer Signature") },
 			{ fieldname: "next_service_date", fieldtype: "Date", label: __("Next Service Date") },
 			{ fieldname: "next_service_km", fieldtype: "Int", label: __("Next Service (km)") },
 		],
