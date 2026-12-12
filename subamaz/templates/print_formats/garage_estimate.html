@@ -1,0 +1,70 @@
+{%- set vehicle = frappe.db.get_value("Garage Vehicle", doc.garage_vehicle, ["registration_number"], as_dict=True) if doc.garage_vehicle else None -%}
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+	@page { size: A4; margin: 12mm; }
+	body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1f2937; font-size: 10pt; }
+	.suba-head { border-bottom: 3px solid #1A2E72; padding-bottom: 8px; margin-bottom: 14px; }
+	.suba-head h1 { margin: 0; font-size: 18pt; color: #1A2E72; }
+	.suba-title { text-align: center; font-size: 14pt; font-weight: 700; letter-spacing: 2px; margin: 10px 0 14px; }
+	table.items { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+	table.items th { background: #1A2E72; color: #fff; text-align: left; padding: 6px 8px; font-size: 8.5pt; }
+	table.items td { border-bottom: 1px solid #e5e7eb; padding: 5px 8px; }
+	.section { color: #1A2E72; font-size: 9.5pt; font-weight: 700; text-transform: uppercase; margin: 12px 0 2px; }
+	.totals { width: 45%; margin-left: auto; border-collapse: collapse; }
+	.totals td { padding: 3px 6px; }
+	.consent { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px; margin-top: 18px; font-size: 9pt; }
+	.sign { margin-top: 24px; border-top: 1px solid #9ca3af; width: 60%; padding-top: 4px; color: #6b7280; }
+</style>
+</head>
+<body>
+	<div class="suba-head">
+		<h1>{{ frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz Auto" }}</h1>
+		<div>{{ frappe.db.get_single_value("Garage Branding Settings", "address") or "" }}</div>
+	</div>
+	<div class="suba-title">ESTIMATE {{ doc.name }}</div>
+	<table class="items">
+		<tr><td><b>Customer</b> {{ doc.customer_name or doc.party_name }}</td>
+		    <td><b>Vehicle</b> {{ vehicle.registration_number if vehicle else "" }}</td></tr>
+	</table>
+
+	{% for status in ["Approved", "Pending", "Declined", "Deferred"] %}
+	{% set rows = doc.items | selectattr("garage_approval_status", "equalto", status) | list %}
+	{% if status == "Pending" %}
+		{% set rows = doc.items | rejectattr("garage_approval_status", "in", ["Approved", "Declined", "Deferred"]) | list %}
+	{% endif %}
+	{% if rows %}
+	<div class="section">{{ status }}</div>
+	<table class="items">
+		<thead><tr><th>Item</th><th>Description</th><th style="width:12%">Qty</th><th style="width:16%">Rate</th><th style="width:16%">Amount</th></tr></thead>
+		<tbody>
+		{% for item in rows %}
+			<tr>
+				<td>{{ item.item_code }}</td>
+				<td>{{ item.description or "" }}</td>
+				<td>{{ item.qty }}</td>
+				<td>{{ frappe.utils.fmt_money(item.rate, currency=doc.currency) }}</td>
+				<td>{{ frappe.utils.fmt_money(item.amount, currency=doc.currency) }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	{% endif %}
+	{% endfor %}
+
+	<table class="totals">
+		<tr><td>Net Total</td><td style="text-align:right">{{ frappe.utils.fmt_money(doc.net_total, currency=doc.currency) }}</td></tr>
+		<tr><td>Taxes</td><td style="text-align:right">{{ frappe.utils.fmt_money(doc.total_taxes_and_charges, currency=doc.currency) }}</td></tr>
+		<tr><td><b>Grand Total</b></td><td style="text-align:right"><b>{{ frappe.utils.fmt_money(doc.grand_total, currency=doc.currency) }}</b></td></tr>
+	</table>
+
+	<div class="consent">
+		<b>Customer consent</b><br>
+		Method: {{ doc.approval_method or "—" }} · Name: {{ doc.approved_by_name or "—" }} · On: {{ doc.approved_on or "—" }}<br>
+		Notes: {{ doc.approval_notes or "" }}
+		<div class="sign">Customer signature</div>
+	</div>
+</body>
+</html>

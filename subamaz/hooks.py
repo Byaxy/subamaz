@@ -190,6 +190,9 @@ doc_events = {
 		"on_update": "subamaz.garage.project.on_update",
 		"on_trash": "subamaz.garage.project.on_trash",
 	},
+	"Quotation": {
+		"on_cancel": "subamaz.garage.deferred.on_quotation_cancel",
+	},
 	"Sales Invoice": {
 		"before_submit": "subamaz.garage.stock.validate_sales_invoice_route",
 		"on_submit": "subamaz.garage.summary.on_sales_invoice_change",
@@ -228,7 +231,8 @@ doc_events = {
 
 scheduler_events = {
 	"daily": [
-		"subamaz.garage.summary.scheduled_refresh"
+		"subamaz.garage.summary.scheduled_refresh",
+		"subamaz.garage.reminders.run_daily",
 	],
 }
 # scheduler_events example:

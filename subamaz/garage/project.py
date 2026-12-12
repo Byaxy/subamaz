@@ -69,6 +69,7 @@ def validate(doc, method=None):
 	guard_stage(doc, before)
 	guard_fields(doc, before)
 	guard_closed(doc, before)
+	_validate_findings(doc)
 
 
 def after_insert(doc, method=None):
@@ -143,6 +144,12 @@ def validate_visit(doc):
 		frappe.throw(_("The previous job must be completed."))
 	if ref.garage_vehicle != doc.garage_vehicle:
 		frappe.throw(_("The previous job belongs to another vehicle."))
+
+
+def _validate_findings(doc):
+	for row in doc.get("findings") or []:
+		if row.result == "Red" and not (row.reading or row.notes or row.finding):
+			frappe.throw(_("A red inspection result needs a reading or note."))
 
 
 def guard_stage(doc, before):

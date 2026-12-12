@@ -32,6 +32,14 @@ QUEUES = {
 	"Warranty and Comebacks": [["Project", "visit_type", "in", ["Rework", "Warranty"]]],
 }
 
+AFTERCARE_QUEUES = {
+	"Services Due": ("Garage Vehicle", [["Garage Vehicle", "next_service_date", "is", "set"]]),
+	"Deferred Work Follow-Up": (
+		"Garage Deferred Repair",
+		[["Garage Deferred Repair", "status", "=", "Open"]],
+	),
+}
+
 CARDS = (
 	("Active Garage Jobs", "Count", None, '[["Project","garage_vehicle","is","set"],["Project","status","=","Open"]]'),
 	("Awaiting Approval", "Count", None, '[["Project","garage_stage","=","Quoted"]]'),
@@ -87,10 +95,14 @@ def _ensure_number_cards():
 
 
 def _ensure_queues():
-	for name, filters in QUEUES.items():
+	queues = {
+		name: ("Project", filters) for name, filters in QUEUES.items()
+	}
+	queues.update(AFTERCARE_QUEUES)
+	for name, (reference_doctype, filters) in queues.items():
 		existing = frappe.db.get_value(
 			"List Filter",
-			{"filter_name": name, "reference_doctype": "Project"},
+			{"filter_name": name, "reference_doctype": reference_doctype},
 			"name",
 		)
 		if existing:
@@ -104,7 +116,7 @@ def _ensure_queues():
 			{
 				"doctype": "List Filter",
 				"filter_name": name,
-				"reference_doctype": "Project",
+				"reference_doctype": reference_doctype,
 				"is_standard": 0,
 				"module": "Subamaz",
 				"filters": frappe.as_json(filters),
@@ -148,6 +160,20 @@ def _update_workspace():
 				"link_to": report,
 				"label": report,
 				"is_query_report": 1,
+				"onboard": 0,
+				"hidden": 0,
+			},
+		)
+	for doctype in ("Garage Deferred Repair", "Garage Vehicle"):
+		if doctype in existing:
+			continue
+		ws.append(
+			"links",
+			{
+				"type": "Link",
+				"link_type": "DocType",
+				"link_to": doctype,
+				"label": doctype,
 				"onboard": 0,
 				"hidden": 0,
 			},

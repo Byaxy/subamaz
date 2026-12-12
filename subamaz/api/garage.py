@@ -2,9 +2,13 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, now_datetime, nowdate
 
+from subamaz.garage import approvals as garage_approvals
 from subamaz.garage import billing as garage_billing
+from subamaz.garage import deferred as garage_deferred
 from subamaz.garage import labour as garage_labour
 from subamaz.garage import stock as garage_stock
+from subamaz.garage import templates as garage_templates
+from subamaz.garage import warranty as garage_warranty
 from subamaz.garage.actions import get_job_actions as build_job_actions
 from subamaz.garage.credits import handover_readiness, release_invoices
 from subamaz.garage.permissions import (
@@ -47,6 +51,7 @@ def check_in(
 	visit_type="New Repair",
 	rework_of=None,
 	promise_date=None,
+	warranty_override_reason=None,
 ):
 	_require(*CHECKIN_ROLES)
 	vehicle = frappe.get_doc("Garage Vehicle", garage_vehicle, for_update=True)
@@ -86,7 +91,9 @@ def check_in(
 	project.brought_by = brought_by
 	project.brought_by_phone = brought_by_phone
 	project.items_left_in_car = items_left_in_car
+	garage_warranty.check_warranty(project, warranty_override_reason)
 	project.insert()
+	garage_warranty.create_claim(project)
 	return {"project": project.name}
 
 
@@ -168,6 +175,7 @@ def approve(
 	approved_on=None,
 	consent_attachment=None,
 	notes=None,
+	decisions=None,
 ):
 	_require(*QUOTE_ROLES)
 	doc = _get("Quotation", quotation, "write")
@@ -186,6 +194,10 @@ def approve(
 		frappe.throw(_("The job is not at the Quoted stage."))
 
 	_record_consent(doc, method, approved_by_name, approved_on, consent_attachment, notes)
+	if decisions:
+		garage_approvals.record_line_decisions(doc.name, decisions)
+	else:
+		garage_approvals.approve_all(doc)
 	sales_order = _make_sales_order(doc)
 	if extra:
 		if project.garage_stage == "Ready":
@@ -201,7 +213,11 @@ def decline(quotation, lost_reasons=None, detailed_reason=None):
 	_require(*QUOTE_ROLES)
 	doc = _get("Quotation", quotation, "write")
 	if doc.docstatus == 0:
+		_mark_lines_declined(doc)
 		doc.submit()
+	elif doc.docstatus == 1:
+		_mark_lines_declined(doc)
+		doc.save()
 	if doc.docstatus != 1:
 		frappe.throw(_("Only a submitted quotation can be declined."))
 	reason_names = [
@@ -293,6 +309,8 @@ def cancel_checkin(project):
 def start_work(project, technician=None):
 	_require(*START_ROLES)
 	doc = _get("Project", project, "write")
+	if garage_approvals.pending_lines(doc.name):
+		frappe.throw(_("Approve or decline every quotation line before starting work."))
 	if doc.garage_stage not in ("Approved", "In Repair"):
 		frappe.throw(_("Work can only start on an approved job."))
 	if not frappe.db.exists("Sales Order", {"project": doc.name, "docstatus": 1}):
@@ -379,6 +397,39 @@ def get_job_actions(project):
 
 
 @frappe.whitelist(methods=["POST"])
+def apply_service_template(project, template):
+	_require(*QUOTE_ROLES)
+	_get("Project", project)
+	return garage_templates.apply_service_template(project, template)
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_inspection_template(project, template):
+	_require(*INSPECTION_ROLES)
+	_get("Project", project)
+	return garage_templates.apply_inspection_template(project, template)
+
+
+@frappe.whitelist(methods=["POST"])
+def add_findings_to_quotation(project, quotation, findings):
+	_require(*QUOTE_ROLES)
+	_get("Quotation", quotation, "write")
+	return garage_templates.add_findings_to_quotation(project, quotation, findings)
+
+
+@frappe.whitelist(methods=["POST"])
+def record_line_decisions(quotation, decisions):
+	_require(*QUOTE_ROLES)
+	return garage_approvals.record_line_decisions(quotation, decisions)
+
+
+@frappe.whitelist(methods=["POST"])
+def convert_deferred(deferred, quotation):
+	_require(*QUOTE_ROLES)
+	return {"deferred": garage_deferred.convert(deferred, quotation)}
+
+
+@frappe.whitelist(methods=["POST"])
 def new_draft_quotation(project, billing_type="Repair"):
 	"""Create a prefilled native draft Quotation and let the user edit it."""
 	_require(*QUOTE_ROLES)
@@ -389,6 +440,7 @@ def new_draft_quotation(project, billing_type="Repair"):
 	elif doc.garage_stage not in ("Received", "Check-up"):
 		frappe.throw(_("A quotation can only be made before approval."))
 	quotation = _build_quotation(doc, [], billing_type)
+	quotation.flags.ignore_mandatory = True
 	quotation.insert()
 	return {"quotation": quotation.name}
 
@@ -811,8 +863,8 @@ def _validate_invoice_gate(doc):
 	stopped = doc.job_outcome == "Stopped"
 	if not stopped and doc.qc_result != "Passed":
 		frappe.throw(_("Pass the quality check before invoicing."))
-	if not stopped and _undecided_quotations(doc.name):
-		frappe.throw(_("Approve or decline every quotation before invoicing."))
+	if not stopped and garage_approvals.pending_lines(doc.name):
+		frappe.throw(_("Approve or decline every quotation line before invoicing."))
 
 
 def _undecided_quotations(project):
@@ -894,6 +946,10 @@ def _apply_handover(
 	doc.next_service_date = next_service_date or _default_next_date(doc)
 	doc.next_service_km = next_service_km or _default_next_km(doc, odometer_out)
 	transition(doc, "Delivered", comment=_("Vehicle handed over ({0})").format(outcome))
+	if outcome == "Warranty":
+		garage_warranty.close_claim(
+			doc, _("Warranty comeback resolved and vehicle handed over.")
+		)
 	_update_vehicle(doc, odometer_out)
 
 
@@ -955,8 +1011,10 @@ def _update_vehicle(doc, odometer_out):
 		values["current_mileage"] = cint(odometer_out)
 	if doc.next_service_date:
 		values["next_service_date"] = doc.next_service_date
+		values["last_reminded_service_date"] = None
 	if doc.next_service_km:
 		values["next_service_km"] = cint(doc.next_service_km)
+		values["last_reminded_service_km"] = 0
 	if values:
 		frappe.db.set_value(
 			"Garage Vehicle", doc.garage_vehicle, values, update_modified=False
@@ -1091,6 +1149,8 @@ def _build_quotation(project, items, billing_type):
 	for row in items:
 		quotation.append("items", _quotation_row(row, project, price_list))
 	garage_billing.apply_taxes(quotation)
+	if billing_type == "Warranty" or project.visit_type == "Warranty":
+		garage_warranty.apply_warranty_pricing(quotation)
 	return quotation
 
 
@@ -1131,9 +1191,7 @@ def _quotation_row(row, project, price_list):
 
 
 def _make_sales_order(quotation):
-	from erpnext.selling.doctype.quotation.quotation import make_sales_order
-
-	order = make_sales_order(quotation.name)
+	order = garage_approvals.make_sales_order_from_quotation(quotation)
 	order.skip_delivery_note = 1
 	order.project = quotation.project
 	order.garage_vehicle = quotation.garage_vehicle
@@ -1147,6 +1205,11 @@ def _make_sales_order(quotation):
 	order.insert()
 	order.submit()
 	return order
+
+
+def _mark_lines_declined(quotation):
+	for item in quotation.items:
+		item.garage_approval_status = "Declined"
 
 
 def _record_consent(quotation, method, approved_by_name, approved_on, attachment, notes):

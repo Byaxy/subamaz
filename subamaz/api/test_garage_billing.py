@@ -132,9 +132,8 @@ class TestGarageBilling(SubamazTestCase):
 
 	def test_make_invoice_blocks_undecided_quote(self):
 		project = self._approved_job()
-		start_work(project, technician=self.technician)
-		extra_quotation(project, items=[{"item_code": "Labour", "qty": 1, "rate": 50}])
 		self._complete(project)
+		extra_quotation(project, items=[{"item_code": "Labour", "qty": 1, "rate": 50}])
 		self.assertRaises(frappe.ValidationError, make_invoice, project)
 
 	def test_handover_blocked_without_invoice(self):

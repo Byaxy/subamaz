@@ -26,6 +26,9 @@
   "current_mileage",
   "next_service_date",
   "next_service_km",
+  "last_reminded_service_date",
+  "last_reminded_service_km",
+  "last_contact_on",
   "column_break_zxsz",
   "notes",
   "garage_status_section",
@@ -141,6 +144,24 @@
    "fieldname": "next_service_km",
    "fieldtype": "Int",
    "label": "Next Service (km)"
+  },
+  {
+   "fieldname": "last_reminded_service_date",
+   "fieldtype": "Date",
+   "label": "Last Reminded Service Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_reminded_service_km",
+   "fieldtype": "Int",
+   "label": "Last Reminded Service KM",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_contact_on",
+   "fieldtype": "Datetime",
+   "label": "Last Contact On",
+   "read_only": 1
   },
   {
    "fieldname": "notes",

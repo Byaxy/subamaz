@@ -140,9 +140,10 @@ def _invoice_ready(doc):
 		return True, None
 	if doc.qc_result != "Passed":
 		return False, "Pass the quality check before invoicing."
-	undecided = _undecided_quotations(doc.name)
-	if undecided:
-		return False, "Approve or decline every quotation before invoicing."
+	from subamaz.garage import approvals
+
+	if approvals.pending_lines(doc.name):
+		return False, "Approve or decline every quotation line before invoicing."
 	if not _unbilled_orders(doc.name):
 		return False, "There are no unbilled Sales Orders on this job."
 	return True, None

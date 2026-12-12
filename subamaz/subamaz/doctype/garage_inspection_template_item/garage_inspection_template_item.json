@@ -1,0 +1,94 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "checkpoint",
+  "instructions",
+  "reading_unit",
+  "data_type",
+  "green_min",
+  "green_max",
+  "amber_min",
+  "amber_max",
+  "recommended_item",
+  "recommended_part",
+  "deferred_days"
+ ],
+ "fields": [
+  {
+   "fieldname": "checkpoint",
+   "fieldtype": "Data",
+   "label": "Checkpoint",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "instructions",
+   "fieldtype": "Small Text",
+   "label": "Instructions"
+  },
+  {
+   "fieldname": "reading_unit",
+   "fieldtype": "Data",
+   "label": "Reading Unit"
+  },
+  {
+   "fieldname": "data_type",
+   "fieldtype": "Select",
+   "label": "Data Type",
+   "options": "Numeric\nText\nYes/No",
+   "default": "Numeric"
+  },
+  {
+   "fieldname": "green_min",
+   "fieldtype": "Float",
+   "label": "Green Min"
+  },
+  {
+   "fieldname": "green_max",
+   "fieldtype": "Float",
+   "label": "Green Max"
+  },
+  {
+   "fieldname": "amber_min",
+   "fieldtype": "Float",
+   "label": "Amber Min"
+  },
+  {
+   "fieldname": "amber_max",
+   "fieldtype": "Float",
+   "label": "Amber Max"
+  },
+  {
+   "fieldname": "recommended_item",
+   "fieldtype": "Link",
+   "label": "Recommended Labour",
+   "options": "Item"
+  },
+  {
+   "fieldname": "recommended_part",
+   "fieldtype": "Link",
+   "label": "Recommended Part",
+   "options": "Item"
+  },
+  {
+   "fieldname": "deferred_days",
+   "fieldtype": "Int",
+   "label": "Deferred Follow-up (days)"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Subamaz",
+ "name": "Garage Inspection Template Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

@@ -98,6 +98,7 @@ class TestGarageSchema(SubamazTestCase):
 			"next_service_date",
 			"next_service_km",
 			"warranty_until",
+			"warranty_claim",
 			"garage_release_section",
 			"fee_waived",
 			"release_on_credit",

@@ -15,6 +15,10 @@
   "default_warranty_days",
   "default_service_interval_km",
   "default_service_interval_days",
+  "reminder_section",
+  "reminder_channel",
+  "reminder_lead_days",
+  "reminder_lead_km",
   "stock_labour_section",
   "stock_cutover_date",
   "activity_type",
@@ -143,6 +147,30 @@
    "label": "Garage Tax Template",
    "options": "Sales Taxes and Charges Template",
    "depends_on": "eval:doc.tax_policy=='Template'"
+  },
+  {
+   "fieldname": "reminder_section",
+   "fieldtype": "Section Break",
+   "label": "Service Reminders"
+  },
+  {
+   "fieldname": "reminder_channel",
+   "fieldtype": "Select",
+   "label": "Reminder Channel",
+   "options": "Notification Log\nToDo\nEmail",
+   "default": "Notification Log"
+  },
+  {
+   "fieldname": "reminder_lead_days",
+   "fieldtype": "Int",
+   "label": "Reminder Lead (days)",
+   "default": "30"
+  },
+  {
+   "fieldname": "reminder_lead_km",
+   "fieldtype": "Int",
+   "label": "Reminder Lead (km)",
+   "default": "500"
   }
  ],
  "index_web_pages_for_search": 1,

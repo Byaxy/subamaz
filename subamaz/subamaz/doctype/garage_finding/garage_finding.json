@@ -5,19 +5,38 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
+  "checkpoint",
+  "instructions",
   "finding",
   "found_by",
+  "result",
+  "reading",
+  "reading_unit",
   "urgency",
+  "recommended_item",
+  "recommended_part",
+  "deferred_days",
+  "template_item",
   "photo",
   "notes"
  ],
  "fields": [
   {
+   "fieldname": "checkpoint",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Checkpoint"
+  },
+  {
+   "fieldname": "instructions",
+   "fieldtype": "Small Text",
+   "label": "Instructions"
+  },
+  {
    "fieldname": "finding",
    "fieldtype": "Small Text",
    "in_list_view": 1,
-   "label": "Finding",
-   "reqd": 1
+   "label": "Finding"
   },
   {
    "fieldname": "found_by",
@@ -27,12 +46,53 @@
    "options": "Test Drive\nInspection\nComputer Diagnosis"
   },
   {
-   "default": "Soon",
+   "fieldname": "result",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Result",
+   "options": "Pending\nGreen\nAmber\nRed",
+   "default": "Pending"
+  },
+  {
+   "fieldname": "reading",
+   "fieldtype": "Data",
+   "label": "Reading"
+  },
+  {
+   "fieldname": "reading_unit",
+   "fieldtype": "Data",
+   "label": "Unit"
+  },
+  {
    "fieldname": "urgency",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Urgency",
-   "options": "Now\nSoon\nMonitor"
+   "options": "Now\nSoon\nMonitor",
+   "default": "Soon"
+  },
+  {
+   "fieldname": "recommended_item",
+   "fieldtype": "Link",
+   "label": "Recommended Labour",
+   "options": "Item"
+  },
+  {
+   "fieldname": "recommended_part",
+   "fieldtype": "Link",
+   "label": "Recommended Part",
+   "options": "Item"
+  },
+  {
+   "fieldname": "deferred_days",
+   "fieldtype": "Int",
+   "label": "Deferred Follow-up (days)"
+  },
+  {
+   "fieldname": "template_item",
+   "fieldtype": "Data",
+   "label": "Template Item",
+   "read_only": 1
   },
   {
    "fieldname": "photo",

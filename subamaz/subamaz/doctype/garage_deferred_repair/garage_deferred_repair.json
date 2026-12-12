@@ -1,0 +1,182 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "status",
+  "customer",
+  "garage_vehicle",
+  "originating_project",
+  "quotation",
+  "quotation_item",
+  "finding",
+  "recommended_service",
+  "recommended_part",
+  "estimated_value",
+  "reason",
+  "follow_up_date",
+  "later_quotation",
+  "converted_on",
+  "converted_by",
+  "notes",
+  "last_contact_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "options": "GDR-.YYYY.-.#####",
+   "default": "GDR-.YYYY.-.#####",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Open\nBooked\nConverted\nLost",
+   "default": "Open",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "garage_vehicle",
+   "fieldtype": "Link",
+   "label": "Garage Vehicle",
+   "options": "Garage Vehicle",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "originating_project",
+   "fieldtype": "Link",
+   "label": "Originating Job",
+   "options": "Project"
+  },
+  {
+   "fieldname": "quotation",
+   "fieldtype": "Link",
+   "label": "Quotation",
+   "options": "Quotation"
+  },
+  {
+   "fieldname": "quotation_item",
+   "fieldtype": "Data",
+   "label": "Quotation Item"
+  },
+  {
+   "fieldname": "finding",
+   "fieldtype": "Small Text",
+   "label": "Finding"
+  },
+  {
+   "fieldname": "recommended_service",
+   "fieldtype": "Link",
+   "label": "Recommended Service",
+   "options": "Item"
+  },
+  {
+   "fieldname": "recommended_part",
+   "fieldtype": "Link",
+   "label": "Recommended Part",
+   "options": "Item"
+  },
+  {
+   "fieldname": "estimated_value",
+   "fieldtype": "Currency",
+   "label": "Estimated Value"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason"
+  },
+  {
+   "fieldname": "follow_up_date",
+   "fieldtype": "Date",
+   "label": "Follow-up Date",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "later_quotation",
+   "fieldtype": "Link",
+   "label": "Later Quotation",
+   "options": "Quotation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "converted_on",
+   "fieldtype": "Datetime",
+   "label": "Converted On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "converted_by",
+   "fieldtype": "Link",
+   "label": "Converted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "last_contact_on",
+   "fieldtype": "Datetime",
+   "label": "Last Contact On",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Subamaz",
+ "name": "Garage Deferred Repair",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Garage Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1
+  },
+  {
+   "role": "Garage Service Advisor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1
+  },
+  {
+   "role": "Garage Supervisor",
+   "read": 1
+  },
+  {
+   "role": "Garage Reception",
+   "read": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "editable_grid": 1,
+ "is_submittable": 0,
+ "autoname": "naming_series:"
+}
