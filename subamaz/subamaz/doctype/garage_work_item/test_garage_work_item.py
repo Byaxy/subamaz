@@ -2,7 +2,7 @@ import frappe
 
 from subamaz.testing import SubamazTestCase
 
-IGNORE_TEST_RECORD_DEPENDENCIES = ["Item", "Item Group", "UOM", "Warehouse"]
+IGNORE_TEST_RECORD_DEPENDENCIES = ["Item", "Item Group", "UOM", "Warehouse", "Task", "Stock Entry"]
 
 
 class TestGarageWorkItem(SubamazTestCase):

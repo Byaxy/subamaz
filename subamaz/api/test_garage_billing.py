@@ -120,7 +120,7 @@ class TestGarageBilling(SubamazTestCase):
 		invoice = frappe.get_doc("Sales Invoice", make_invoice(project)["sales_invoice"])
 		self.assertEqual(invoice.docstatus, 0)
 		self.assertEqual(invoice.project, project)
-		self.assertEqual(invoice.update_stock, 1)
+		self.assertEqual(invoice.update_stock, 0)
 		self.assertEqual(invoice.allocate_advances_automatically, 1)
 		self.assertEqual(len(invoice.items), 2)
 		self.assertFalse(invoice.taxes)

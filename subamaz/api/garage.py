@@ -2,6 +2,9 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, now_datetime, nowdate
 
+from subamaz.garage import billing as garage_billing
+from subamaz.garage import labour as garage_labour
+from subamaz.garage import stock as garage_stock
 from subamaz.garage.actions import get_job_actions as build_job_actions
 from subamaz.garage.credits import handover_readiness, release_invoices
 from subamaz.garage.permissions import (
@@ -299,6 +302,7 @@ def start_work(project, technician=None):
 	doc.save()
 	if doc.garage_stage == "Approved":
 		set_stage(doc, "In Repair")
+	garage_labour.ensure_tasks(doc)
 	return {"project": doc.name, "work_items": len(doc.work_items), "added": added}
 
 
@@ -445,11 +449,72 @@ def buy_part(
 	pi.append("items", row)
 	if cint(is_paid):
 		pi.is_paid = 1
-		pi.paid_amount = flt(qty) * flt(rate)
 		if mode_of_payment:
 			pi.mode_of_payment = mode_of_payment
+			if not pi.cash_bank_account:
+				pi.cash_bank_account = _payment_account(mode_of_payment, doc.company)
+		pi.run_method("calculate_taxes_and_totals")
+		pi.paid_amount = flt(pi.grand_total)
 	pi.insert()
 	return {"purchase_invoice": pi.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def request_parts(project, rows, request_type="Material Issue"):
+	_require(*WORK_ROLES)
+	doc = _get("Project", project)
+	name = garage_stock.request_parts(doc.name, rows, request_type)
+	return {"material_request": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def issue_parts(project, rows, posting_datetime=None):
+	_require(*START_ROLES)
+	doc = _get("Project", project)
+	name = garage_stock.issue_parts(doc.name, rows, posting_datetime)
+	return {"stock_entry": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def return_parts(source_stock_entry, rows, posting_datetime=None):
+	_require(*START_ROLES)
+	name = garage_stock.return_parts(source_stock_entry, rows, posting_datetime)
+	return {"stock_entry": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def submit_stock_entry(name):
+	return garage_stock.submit_stock_entry(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def log_time(
+	project,
+	task,
+	employee=None,
+	activity_type=None,
+	hours=None,
+	from_time=None,
+	to_time=None,
+	notes=None,
+):
+	_require(*WORK_ROLES)
+	name = garage_labour.log_time(
+		project,
+		task,
+		employee=employee,
+		activity_type=activity_type,
+		hours=hours,
+		from_time=from_time,
+		to_time=to_time,
+		notes=notes,
+	)
+	return {"timesheet": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def submit_timesheet(name):
+	return garage_labour.submit_timesheet(name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -561,6 +626,8 @@ def hand_over(
 	doc.reload()
 	outcome = _handover_outcome(doc)
 	_validate_handover(doc, outcome, odometer_out, warranty_days)
+	if outcome == "Stopped":
+		garage_billing.close_residual_orders(doc.name)
 	_apply_handover(
 		doc,
 		outcome,
@@ -721,21 +788,14 @@ def _unbilled_orders(project):
 def _build_project_invoice(project, orders):
 	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
-	warehouse = frappe.db.get_single_value("Garage Settings", "parts_warehouse")
 	invoice = None
 	for order in orders:
 		invoice = make_sales_invoice(order, target_doc=invoice)
-	invoice.update_stock = 1
+	invoice.update_stock = 0
 	invoice.project = project.name
 	invoice.garage_vehicle = project.garage_vehicle
 	invoice.allocate_advances_automatically = 1
-	invoice.taxes_and_charges = None
-	invoice.set("taxes", [])
-	for item in invoice.items:
-		if cint(frappe.db.get_value("Item", item.item_code, "is_stock_item")):
-			if not warehouse:
-				frappe.throw(_("Set the parts warehouse in Garage Settings."))
-			item.warehouse = warehouse
+	garage_billing.apply_taxes(invoice)
 	return invoice
 
 
@@ -979,6 +1039,7 @@ def _build_quotation(project, items, billing_type):
 		quotation.selling_price_list = price_list
 	for row in items:
 		quotation.append("items", _quotation_row(row, project, price_list))
+	garage_billing.apply_taxes(quotation)
 	return quotation
 
 
@@ -992,7 +1053,7 @@ def _quotation_row(row, project, price_list):
 	rate = flt(row.get("rate")) if explicit_rate else flt(
 		details.get("rate") or details.get("price_list_rate")
 	)
-	return {
+	payload = {
 		"item_code": item_code,
 		"item_name": frappe.db.get_value("Item", item_code, "item_name"),
 		"description": row.get("description")
@@ -1001,10 +1062,21 @@ def _quotation_row(row, project, price_list):
 		"qty": flt(row.get("qty")) or 1,
 		"rate": rate,
 		"price_list_rate": flt(details.get("price_list_rate")),
-		"uom": uom,
+		"uom": row.get("uom") or uom,
 		"stock_uom": uom,
-		"conversion_factor": 1,
+		"conversion_factor": flt(row.get("conversion_factor")) or 1,
 	}
+	for field in (
+		"item_tax_template",
+		"discount_percentage",
+		"discount_amount",
+		"margin_type",
+		"margin_rate_or_amount",
+		"warehouse",
+	):
+		if row.get(field) not in (None, ""):
+			payload[field] = row[field]
+	return payload
 
 
 def _make_sales_order(quotation):
@@ -1015,8 +1087,7 @@ def _make_sales_order(quotation):
 	order.project = quotation.project
 	order.garage_vehicle = quotation.garage_vehicle
 	order.garage_billing_type = quotation.garage_billing_type
-	order.taxes_and_charges = None
-	order.set("taxes", [])
+	garage_billing.apply_taxes(order)
 	warehouse = frappe.db.get_single_value("Garage Settings", "parts_warehouse")
 	for item in order.items:
 		if cint(frappe.db.get_value("Item", item.item_code, "is_stock_item")):

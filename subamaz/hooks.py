@@ -157,13 +157,14 @@ after_migrate = ["subamaz.navigation.after_migrate"]
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+permission_query_conditions = {
+	"Timesheet": "subamaz.garage.labour.timesheet_query_conditions",
+	"Task": "subamaz.garage.labour.task_query_conditions",
+}
+
+has_permission = {
+	"Timesheet": "subamaz.garage.labour.timesheet_has_permission",
+}
 
 # Document Events
 # ---------------
@@ -188,11 +189,25 @@ doc_events = {
 		"on_trash": "subamaz.garage.project.on_trash",
 	},
 	"Sales Invoice": {
+		"before_submit": "subamaz.garage.stock.validate_sales_invoice_route",
 		"on_submit": "subamaz.garage.summary.on_sales_invoice_change",
 		"on_cancel": "subamaz.garage.summary.on_sales_invoice_change",
 	},
+	"Stock Entry": {
+		"on_submit": "subamaz.garage.stock.on_stock_entry_change",
+		"on_cancel": "subamaz.garage.stock.on_stock_entry_change",
+	},
+	"Purchase Receipt": {
+		"on_submit": "subamaz.garage.summary.on_purchase_receipt_change",
+		"on_cancel": "subamaz.garage.summary.on_purchase_receipt_change",
+	},
+	"Timesheet": {
+		"on_submit": "subamaz.garage.labour.on_timesheet_change",
+		"on_cancel": "subamaz.garage.labour.on_timesheet_change",
+	},
 	"Payment Entry": {
 		"validate": "subamaz.garage.receipt_integrity.validate_payment_entry",
+		"on_update": "subamaz.garage.summary.on_payment_entry_update",
 		"on_submit": "subamaz.garage.summary.on_payment_entry_change",
 		"on_cancel": "subamaz.garage.summary.on_payment_entry_change",
 	},
@@ -209,7 +224,13 @@ doc_events = {
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
+scheduler_events = {
+	"daily": [
+		"subamaz.garage.summary.scheduled_refresh"
+	],
+}
+# scheduler_events example:
+# {
 # 	"all": [
 # 		"subamaz.tasks.all"
 # 	],

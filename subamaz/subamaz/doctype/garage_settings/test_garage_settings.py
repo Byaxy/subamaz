@@ -2,7 +2,7 @@ import frappe
 
 from subamaz.testing import SubamazTestCase
 
-IGNORE_TEST_RECORD_DEPENDENCIES = ["Company", "Project Type", "Item", "Warehouse", "Cost Center"]
+IGNORE_TEST_RECORD_DEPENDENCIES = ["Company", "Project Type", "Item", "Warehouse", "Cost Center", "Activity Type", "Sales Taxes and Charges Template"]
 
 
 class TestGarageSettings(SubamazTestCase):

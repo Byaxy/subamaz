@@ -298,6 +298,7 @@ def link_expense_lcv(doc, method=None):
 	frappe.db.set_value(
 		"Expense", expense_name, "landed_cost_voucher", doc.name, update_modified=False
 	)
+	_refresh_expense_project(expense_name)
 
 
 def unlink_expense_lcv(doc, method=None):
@@ -307,6 +308,15 @@ def unlink_expense_lcv(doc, method=None):
 	current = frappe.db.get_value("Expense", expense_name, "landed_cost_voucher")
 	if current == doc.name:
 		frappe.db.set_value("Expense", expense_name, "landed_cost_voucher", None, update_modified=False)
+		_refresh_expense_project(expense_name)
+
+
+def _refresh_expense_project(expense_name):
+	project = frappe.db.get_value("Expense", expense_name, "project")
+	if project:
+		from subamaz.garage.summary import refresh_project
+
+		refresh_project(project)
 
 
 def cancel_linked_lcv(expense):

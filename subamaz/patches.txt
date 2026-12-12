@@ -24,5 +24,6 @@ subamaz.patches.v1.migrate_credit_releases
 subamaz.patches.v1.remove_customer_signature
 subamaz.patches.v1.seed_garage_masters
 subamaz.patches.v1.add_garage_permissions
+subamaz.patches.v1.add_garage_stock_labour_permissions
 subamaz.patches.v1.grant_garage_report_permissions
 subamaz.patches.v1.create_garage_kanban

@@ -10,6 +10,10 @@
   "kind",
   "item",
   "sales_order_item",
+  "task",
+  "issued_qty",
+  "returned_qty",
+  "stock_entry",
   "done"
  ],
  "fields": [
@@ -53,6 +57,33 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Done"
+  },
+  {
+   "fieldname": "task",
+   "fieldtype": "Link",
+   "label": "Task",
+   "options": "Task"
+  },
+  {
+   "fieldname": "issued_qty",
+   "fieldtype": "Float",
+   "label": "Issued Qty",
+   "read_only": 1,
+   "in_list_view": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "returned_qty",
+   "fieldtype": "Float",
+   "label": "Returned Qty",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Data",
+   "label": "Stock Entry",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

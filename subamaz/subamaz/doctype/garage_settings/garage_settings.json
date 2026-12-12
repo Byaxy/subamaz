@@ -15,6 +15,12 @@
   "default_warranty_days",
   "default_service_interval_km",
   "default_service_interval_days",
+  "stock_labour_section",
+  "stock_cutover_date",
+  "activity_type",
+  "tax_section",
+  "tax_policy",
+  "garage_tax_template",
   "checkup_section",
   "enable_checkup_fee",
   "checkup_fee_item",
@@ -100,6 +106,43 @@
   {
    "fieldname": "column_break_company",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "stock_labour_section",
+   "fieldtype": "Section Break",
+   "label": "Stock & Labour"
+  },
+  {
+   "fieldname": "stock_cutover_date",
+   "fieldtype": "Date",
+   "label": "Stock Cutover Date",
+   "description": "New garage documents from this date use issue-at-fitting."
+  },
+  {
+   "fieldname": "activity_type",
+   "fieldtype": "Link",
+   "label": "Labour Activity Type",
+   "options": "Activity Type"
+  },
+  {
+   "fieldname": "tax_section",
+   "fieldtype": "Section Break",
+   "label": "Taxes"
+  },
+  {
+   "fieldname": "tax_policy",
+   "fieldtype": "Select",
+   "label": "Tax Policy",
+   "options": "No Tax\nTemplate",
+   "default": "No Tax",
+   "reqd": 1
+  },
+  {
+   "fieldname": "garage_tax_template",
+   "fieldtype": "Link",
+   "label": "Garage Tax Template",
+   "options": "Sales Taxes and Charges Template",
+   "depends_on": "eval:doc.tax_policy=='Template'"
   }
  ],
  "index_web_pages_for_search": 1,

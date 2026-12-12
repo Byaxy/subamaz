@@ -101,6 +101,10 @@ def get_job_actions(project):
 			blocking_reason="Approve a Sales Order before taking a deposit.",
 		)
 		add("buy_part", "Buy Part", permissions.BUY_ROLES)
+		add("request_parts", "Request Parts", permissions.WORK_ROLES)
+		add("issue_parts", "Issue Parts", permissions.START_ROLES)
+		add("return_parts", "Return Parts", permissions.START_ROLES)
+		add("log_time", "Log Time", permissions.WORK_ROLES)
 	if stage == "Ready":
 		ready, reason = _invoice_ready(doc)
 		add(

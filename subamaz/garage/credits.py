@@ -72,8 +72,6 @@ def policy_short_circuits(doc, outcome):
 	elif outcome == "Stopped":
 		if has_draft_invoice(project):
 			blockers.append(_("Submit or delete the draft invoice before handover."))
-		if not all_orders_billed(project):
-			blockers.append(_("Bill actual used work and close remaining quantities."))
 	elif outcome == "Declined":
 		if has_draft_invoice(project):
 			blockers.append(_("Submit or delete the draft invoice before handover."))
@@ -89,6 +87,7 @@ def payment_blockers(doc, outcome):
 def handover_readiness(doc, outcome):
 	"""All server-side blockers for handing a job over in `outcome`."""
 	blockers = list(policy_short_circuits(doc, outcome))
+	blockers.extend(stock_blockers(doc, outcome))
 	uncovered = payment_blockers(doc, outcome)
 	if uncovered:
 		names = ", ".join(row.name for row in uncovered)
@@ -98,6 +97,44 @@ def handover_readiness(doc, outcome):
 			).format(frappe.bold(names))
 		)
 	return blockers
+
+
+def stock_blockers(doc, outcome):
+	blockers = []
+	drafts = frappe.get_all(
+		"Stock Entry",
+		filters={
+			"project": doc.name,
+			"docstatus": 0,
+			"purpose": ["in", ["Material Issue", "Material Receipt"]],
+		},
+		pluck="name",
+	)
+	if drafts:
+		blockers.append(
+			_("Submit or cancel draft stock documents: {0}.").format(", ".join(drafts))
+		)
+	if outcome in ("Repaired", "Warranty", "Stopped"):
+		unissued = [
+			row.description
+			for row in doc.get("work_items") or []
+			if _is_unissued_stock_row(row)
+		]
+		if unissued:
+			blockers.append(
+				_("Issue fitted parts through a Stock Entry: {0}.").format(
+					", ".join(unissued)
+				)
+			)
+	return blockers
+
+
+def _is_unissued_stock_row(row):
+	if row.kind != "Part" or not row.item:
+		return False
+	if not frappe.db.get_value("Item", row.item, "is_stock_item"):
+		return False
+	return flt(row.issued_qty) <= TOLERANCE
 
 
 def release_invoices(doc, reason):
