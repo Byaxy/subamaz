@@ -103,6 +103,7 @@ class TestGarageSchema(SubamazTestCase):
 			"warranty_note",
 			"fee_waived_reason",
 			"release_reason",
+			"garage_credit_releases",
 			"garage_summary_section",
 			"is_backfilled",
 			"payment_status",

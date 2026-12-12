@@ -1,49 +1,108 @@
 import frappe
 from frappe import _
-from frappe.model.document import Document
-from frappe.utils import getdate, now_datetime, nowdate
+from frappe.utils import flt, getdate, now_datetime, nowdate
 
-STAGE_FLAG = "garage_stage_action"
+from subamaz.garage.transitions import (
+	ACTION_FLAG as STAGE_FLAG,
+)
+from subamaz.garage.transitions import (
+	TRANSITIONS,
+	clear_active_project,
+	in_action,
+	set_stage,
+	submitted_references,
+	sync_active_project,
+	transition,
+	validate_transition,
+)
+
 OPEN_STATUSES = ("Open", "On hold")
 CLOSED_STATUSES = ("Completed", "Cancelled")
 
-# Allowed stage moves. Only whitelisted job actions change the stage.
-TRANSITIONS = {
-	"Received": {"Check-up", "Quoted", "Cancelled"},
-	"Check-up": {"Quoted", "Declined", "Cancelled"},
-	"Quoted": {"Approved", "Declined", "Cancelled"},
-	"Approved": {"In Repair", "Ready", "Delivered"},
-	"In Repair": {"Quality Check", "Ready", "Delivered"},
-	"Quality Check": {"Ready", "In Repair"},
-	"Ready": {"Delivered", "In Repair"},
-	"Declined": {"Delivered"},
-	"Delivered": {"In Repair", "Ready"},
-	"Cancelled": set(),
-}
+STATE_FIELDS = ("status", "percent_complete", "job_closed")
+OWNED_FIELDS = (
+	"payment_status",
+	"total_outstanding_amount",
+	"other_direct_cost",
+	"job_profit",
+	"fee_waived",
+	"fee_waived_reason",
+	"release_on_credit",
+	"release_reason",
+	"released_by",
+)
+IDENTITY_FIELDS = ("garage_vehicle", "customer", "visit_type", "rework_of")
+HANDOVER_FIELDS = (
+	"delivered_on",
+	"delivered_to",
+	"odometer_out",
+	"job_outcome",
+	"warranty_days",
+	"warranty_note",
+	"warranty_until",
+	"next_service_date",
+	"next_service_km",
+)
+CHILD_TABLES = ("work_items", "findings", "photos")
+
+__all__ = [
+	"STAGE_FLAG",
+	"TRANSITIONS",
+	"is_garage_job",
+	"make_project_name",
+	"set_stage",
+	"transition",
+	"validate",
+	"validate_transition",
+]
 
 
 def validate(doc, method=None):
 	if not is_garage_job(doc):
+		_clear_stray_stage(doc)
 		return
 	set_defaults(doc)
 	validate_visit(doc)
-	guard_stage(doc)
+	before = doc.get_doc_before_save()
+	if before is None:
+		return
+	guard_stage(doc, before)
+	guard_fields(doc, before)
+	guard_closed(doc, before)
 
 
 def after_insert(doc, method=None):
-	sync_active_project(doc)
+	if is_garage_job(doc):
+		sync_active_project(doc)
 
 
 def on_update(doc, method=None):
-	sync_active_project(doc)
+	if is_garage_job(doc):
+		sync_active_project(doc)
 
 
 def on_trash(doc, method=None):
+	if not is_garage_job(doc):
+		return
+	refs = submitted_references(doc.name)
+	if refs:
+		frappe.throw(
+			_("This job has submitted documents ({0}); it cannot be deleted.").format(
+				", ".join(sorted(set(refs)))
+			)
+		)
 	clear_active_project(doc)
 
 
+def _clear_stray_stage(doc):
+	"""Select fields default to their first option; keep it off ordinary Projects."""
+	if doc.get("garage_stage") and not doc.get("garage_vehicle"):
+		doc.garage_stage = None
+
+
 def is_garage_job(doc):
-	if doc.get("garage_vehicle") or doc.get("garage_stage"):
+	"""A garage job is a Project with a Garage Vehicle or the Vehicle Repair type."""
+	if doc.get("garage_vehicle"):
 		return True
 	return doc.get("project_type") == _settings_project_type()
 
@@ -86,35 +145,54 @@ def validate_visit(doc):
 		frappe.throw(_("The previous job belongs to another vehicle."))
 
 
-def guard_stage(doc):
-	if doc.is_new():
+def guard_stage(doc, before):
+	if before.garage_stage == doc.garage_stage:
 		return
-	old = frappe.db.get_value("Project", doc.name, "garage_stage")
-	new = doc.garage_stage
-	if old == new:
-		return
-	if not frappe.flags.get(STAGE_FLAG):
+	if not in_action():
 		frappe.throw(_("Garage stage changes only through job actions."))
-	validate_transition(old, new)
+	validate_transition(before.garage_stage, doc.garage_stage)
 
 
-def validate_transition(old, new):
-	if new not in TRANSITIONS.get(old, set()):
-		frappe.throw(
-			_("Cannot move the job from {0} to {1}.").format(frappe.bold(old), frappe.bold(new))
+def guard_fields(doc, before):
+	fields = STATE_FIELDS + OWNED_FIELDS + IDENTITY_FIELDS + HANDOVER_FIELDS
+	changed = [
+		field for field in fields if _field_changed(doc, before, field)
+	]
+	if not changed or in_action():
+		return
+	frappe.throw(
+		_("{0} is managed by garage job actions and cannot be edited directly.").format(
+			", ".join(frappe.bold(field) for field in changed)
 		)
+	)
 
 
-def set_stage(project, stage, ignore_permissions=False):
-	"""Change the stage through an action. Every API must use this."""
-	doc = project if isinstance(project, Document) else frappe.get_doc("Project", project)
-	validate_transition(doc.garage_stage, stage)
-	frappe.flags[STAGE_FLAG] = True
-	try:
-		doc.garage_stage = stage
-		doc.save(ignore_permissions=ignore_permissions)
-	finally:
-		frappe.flags[STAGE_FLAG] = False
+def _field_changed(doc, before, field):
+	old = before.get(field)
+	new = doc.get(field)
+	if old == new:
+		return False
+	df = doc.meta.get_field(field)
+	if df and df.fieldtype in ("Int", "Float", "Currency", "Percent", "Check"):
+		return flt(old) != flt(new)
+	if old in (None, "") and new in (None, ""):
+		return False
+	return True
+
+
+def guard_closed(doc, before):
+	if not before.get("job_closed") or in_action():
+		return
+	for table in CHILD_TABLES:
+		if _rows_signature(before, table) != _rows_signature(doc, table):
+			frappe.throw(_("This job is closed. Reopen it before changing work details."))
+
+
+def _rows_signature(doc, table):
+	return [
+		{key: value for key, value in row.as_dict().items() if key not in ("idx", "modified", "modified_by")}
+		for row in doc.get(table) or []
+	]
 
 
 def make_project_name(garage_vehicle, customer, received_on=None):
@@ -127,28 +205,6 @@ def make_project_name(garage_vehicle, customer, received_on=None):
 		candidate = f"{base} #{index}"
 		index += 1
 	return candidate
-
-
-def sync_active_project(doc):
-	vehicle = doc.get("garage_vehicle")
-	if not vehicle:
-		return
-	if doc.status in CLOSED_STATUSES:
-		clear_active_project(doc)
-	elif doc.status in OPEN_STATUSES:
-		frappe.db.set_value(
-			"Garage Vehicle", vehicle, "active_project", doc.name, update_modified=False
-		)
-
-
-def clear_active_project(doc):
-	vehicle = doc.get("garage_vehicle")
-	if not vehicle:
-		return
-	if frappe.db.get_value("Garage Vehicle", vehicle, "active_project") == doc.name:
-		frappe.db.set_value(
-			"Garage Vehicle", vehicle, "active_project", None, update_modified=False
-		)
 
 
 def _settings_project_type():

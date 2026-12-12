@@ -227,7 +227,8 @@ class TestGarageBilling(SubamazTestCase):
 		)
 		receipt = make_receipt(result["payment_entry"])["receipt"]
 		self.assertEqual(frappe.db.get_value("Receipt", receipt, "docstatus"), 1)
-		self.assertRaises(frappe.ValidationError, make_receipt, result["payment_entry"])
+		again = make_receipt(result["payment_entry"])
+		self.assertEqual(again["receipt"], receipt)
 
 	def test_reopen_manager_only(self):
 		project = self._ready_job()

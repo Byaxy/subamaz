@@ -10,6 +10,27 @@ class GarageVehicle(Document):
 		self.validate_year()
 		self.validate_model_make()
 		self.validate_registration_uniqueness()
+		self.validate_customer_change()
+
+	def validate_customer_change(self):
+		if self.is_new():
+			return
+		previous = frappe.db.get_value("Garage Vehicle", self.name, "customer")
+		if not previous or previous == self.customer:
+			return
+		open_job = frappe.db.exists(
+			"Project",
+			{
+				"garage_vehicle": self.name,
+				"status": ["in", ["Open", "On hold"]],
+			},
+		)
+		if open_job:
+			frappe.throw(
+				_(
+					"Customer cannot change while garage job {0} is open. Close the job first."
+				).format(frappe.bold(open_job))
+			)
 
 	def validate_registration_uniqueness(self):
 		# Complements the field-level unique flag: autoname assigns the name

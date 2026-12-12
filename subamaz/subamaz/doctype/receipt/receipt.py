@@ -17,6 +17,7 @@ class Receipt(Document):
 
 	def validate(self):
 		self._fetch_payment_row_details()
+		self._validate_mirror()
 		self._sync_payment_methods()
 		self._compute_totals()
 		self._compute_amount_in_words()
@@ -95,6 +96,53 @@ class Receipt(Document):
 				row.reference_no = ref_no or ""
 				row.reference_date = ref_date or None
 				row.check_bank = check_bank or None
+
+	def _validate_mirror(self):
+		"""Receipt values must mirror their submitted Payment Entries exactly."""
+		cache = {}
+		totals = {}
+		for row in self.receipt_payments:
+			name = row.payment_entry
+			if not name:
+				continue
+			pe = cache.get(name)
+			if pe is None:
+				pe = frappe.get_doc("Payment Entry", name)
+				cache[name] = pe
+			if pe.docstatus != 1 or pe.payment_type != "Receive":
+				frappe.throw(_("Receipt rows require a submitted Receive Payment Entry."))
+			if self.company and self.company != pe.company:
+				frappe.throw(_("Receipt company must match Payment Entry {0}.").format(name))
+			if self.customer and self.customer != pe.party:
+				frappe.throw(_("Receipt customer must match Payment Entry {0}.").format(name))
+			if (
+				self.currency
+				and pe.paid_from_account_currency
+				and self.currency != pe.paid_from_account_currency
+			):
+				frappe.throw(_("Receipt currency must match Payment Entry {0}.").format(name))
+			totals[name] = flt(totals.get(name, 0)) + flt(row.amount_received)
+			if row.sales_invoice:
+				ref = _invoice_reference(pe, row.sales_invoice)
+				if not ref:
+					frappe.throw(
+						_("Invoice {0} is not part of Payment Entry {1}.").format(
+							row.sales_invoice, name
+						)
+					)
+				_validate_row_amounts(row, ref)
+			elif _has_invoice_references(pe):
+				frappe.throw(
+					_("Unallocated advance rows cannot invent an invoice allocation.")
+				)
+		for name, total in totals.items():
+			expected = _expected_receipt_total(cache[name])
+			if abs(total - expected) > 0.005:
+				frappe.throw(
+					_("Receipt total for Payment Entry {0} must equal {1}.").format(
+						name, frappe.format(expected, {"fieldtype": "Currency"})
+					)
+				)
 
 	def _compute_totals(self):
 		self.total_amount_due = sum(flt(row.amount_due) for row in self.receipt_payments)
@@ -377,7 +425,7 @@ def create_receipt_from_pe(source_name, target_doc=None):
 	frappe.model.open_mapped_doc.
 	Returns a new draft Receipt pre-populated from the PE's data.
 	"""
-	pe = frappe.get_doc("Payment Entry", source_name)
+	pe = frappe.get_doc("Payment Entry", source_name, for_update=True)
 
 	if pe.docstatus != 1:
 		frappe.throw(_("Payment Entry must be submitted before creating a Receipt."))
@@ -403,3 +451,31 @@ def create_receipt_from_pe(source_name, target_doc=None):
 		receipt.append("receipt_payments", row_data)
 
 	return receipt
+
+
+def _invoice_reference(payment, invoice):
+	for ref in payment.references:
+		if ref.reference_doctype == "Sales Invoice" and ref.reference_name == invoice:
+			return ref
+	return None
+
+
+def _has_invoice_references(payment):
+	return any(ref.reference_doctype == "Sales Invoice" for ref in payment.references)
+
+
+def _validate_row_amounts(row, ref):
+	expected_due = flt(ref.outstanding_amount) + flt(ref.allocated_amount)
+	if abs(flt(row.amount_received) - flt(ref.allocated_amount)) > 0.005:
+		frappe.throw(_("Amount received must equal the Payment Entry allocation."))
+	if abs(flt(row.amount_due) - expected_due) > 0.005:
+		frappe.throw(_("Amount due must equal the pre-payment outstanding."))
+	if abs(flt(row.balance_due) - flt(ref.outstanding_amount)) > 0.005:
+		frappe.throw(_("Balance due must equal the post-payment outstanding."))
+
+
+def _expected_receipt_total(payment):
+	refs = [ref for ref in payment.references if ref.reference_doctype == "Sales Invoice"]
+	if refs:
+		return sum(flt(ref.allocated_amount) for ref in refs)
+	return flt(payment.paid_amount)

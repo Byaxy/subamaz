@@ -8,6 +8,10 @@ def on_sales_invoice_change(doc, method=None):
 
 
 def on_payment_entry_change(doc, method=None):
+	if method == "on_cancel":
+		from subamaz.garage.receipt_integrity import guard_payment_entry_cancel
+
+		guard_payment_entry_cancel(doc)
 	if doc.get("project"):
 		refresh_project(doc.project)
 

@@ -150,9 +150,20 @@ class TestGarageFlow(SubamazTestCase):
 			project.name,
 		)
 
-	def test_check_in_blocks_second_open_job(self):
+	def test_check_in_retry_returns_same_open_job(self):
+		first = self._check_in()
+		second = self._check_in()
+		self.assertEqual(first, second)
+
+	def test_check_in_blocks_a_different_second_job(self):
 		self._check_in()
-		self.assertRaises(frappe.ValidationError, self._check_in)
+		self.assertRaises(
+			frappe.ValidationError,
+			check_in,
+			self.vehicle.name,
+			odometer_in=1300,
+			customer_complaint="Different complaint",
+		)
 
 	def test_odometer_guard_for_non_manager(self):
 		vehicle = self._make_vehicle(frappe.generate_hash(length=5), mileage=5000)

@@ -2,6 +2,7 @@ import frappe
 from frappe.utils import now_datetime, nowdate
 
 from subamaz.garage.project import make_project_name, set_stage
+from subamaz.garage.transitions import action
 from subamaz.subamaz.doctype.expense._test_helpers import ExpenseTestCase
 from subamaz.testing import SubamazTestCase
 
@@ -82,8 +83,9 @@ class TestGarageProject(SubamazTestCase):
 			frappe.db.get_value("Garage Vehicle", self.vehicle.name, "active_project"),
 			project.name,
 		)
-		project.status = "Completed"
-		project.save()
+		with action():
+			project.status = "Completed"
+			project.save()
 		self.assertFalse(
 			frappe.db.get_value("Garage Vehicle", self.vehicle.name, "active_project")
 		)
@@ -103,8 +105,9 @@ class TestGarageProject(SubamazTestCase):
 			}
 		)
 		self.assertRaises(frappe.ValidationError, rework.insert)
-		project.status = "Completed"
-		project.save()
+		with action():
+			project.status = "Completed"
+			project.save()
 		rework.insert()
 
 	def test_sales_invoice_updates_payment_summary(self):
@@ -117,6 +120,36 @@ class TestGarageProject(SubamazTestCase):
 		project.reload()
 		self.assertEqual(project.total_outstanding_amount, 0)
 		self.assertEqual(project.payment_status, "Unpaid")
+
+
+	def test_ordinary_project_has_no_garage_state(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Project",
+				"project_name": f"Ordinary {frappe.generate_hash(length=8)}",
+			}
+		).insert()
+		self.assertFalse(doc.garage_stage)
+		self.assertNotEqual(doc.project_type, "Vehicle Repair")
+		doc.status = "Completed"
+		doc.save()
+		self.assertEqual(doc.status, "Completed")
+		doc.delete()
+
+	def test_direct_state_edit_is_blocked(self):
+		project = self._make_project()
+		project.status = "Completed"
+		self.assertRaises(frappe.ValidationError, project.save)
+		project.reload()
+		project.percent_complete = 100
+		self.assertRaises(frappe.ValidationError, project.save)
+
+	def test_vehicle_customer_cannot_change_with_open_job(self):
+		self._make_project()
+		self.vehicle.customer = frappe.get_doc(
+			{"doctype": "Customer", "customer_name": f"Other {frappe.generate_hash(length=5)}"}
+		).insert().name
+		self.assertRaises(frappe.ValidationError, self.vehicle.save)
 
 	def _make_invoice(self, project):
 		currency = frappe.db.get_value("Company", project.company, "default_currency")

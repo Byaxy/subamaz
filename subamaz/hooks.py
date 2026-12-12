@@ -192,6 +192,7 @@ doc_events = {
 		"on_cancel": "subamaz.garage.summary.on_sales_invoice_change",
 	},
 	"Payment Entry": {
+		"validate": "subamaz.garage.receipt_integrity.validate_payment_entry",
 		"on_submit": "subamaz.garage.summary.on_payment_entry_change",
 		"on_cancel": "subamaz.garage.summary.on_payment_entry_change",
 	},
