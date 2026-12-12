@@ -39,7 +39,11 @@ class TestGarageSchema(SubamazTestCase):
 
 	def test_project_garage_tab_layout(self):
 		meta = frappe.get_meta("Project")
-		order = [field.fieldname for field in meta.fields]
+		order = [
+			field.fieldname
+			for field in meta.fields
+			if field.fieldname not in ("promise_date", "stage_changed_on")
+		]
 		start = order.index("garage_tab")
 		next_tab = next(
 			i

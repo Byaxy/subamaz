@@ -12,6 +12,7 @@ frappe.ui.form.on("Sales Order", {
 
 	refresh(frm) {
 		subamaz.vehicle_action.add_button(frm);
+		subamaz.garage.add_linked_actions(frm);
 	},
 
 	customer(frm) {

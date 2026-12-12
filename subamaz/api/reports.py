@@ -14,7 +14,15 @@ from frappe.utils import add_days, getdate, nowdate
 REPORT_REGISTRY = {}
 
 REPORT_ROLES = ("Garage Manager", "Garage Accountant", "System Manager")
-DEPRECATED_REPORTS = {"Stock Count Variance"}
+DEPRECATED_REPORTS = {
+	"Stock Count Variance",
+	"Slow Moving Parts",
+	"Stock Transfers",
+	"Revenue by Month",
+	"Payment Summary",
+	"Outstanding Receivables",
+	"Customer Statement Summary",
+}
 ALLOWED_FILTERS = {
 	"company",
 	"from_date",
@@ -23,6 +31,8 @@ ALLOWED_FILTERS = {
 	"customer",
 	"warehouse",
 	"item",
+	"technician",
+	"stage",
 	"start",
 	"limit_page_length",
 }
@@ -146,7 +156,7 @@ def ensure_garage_workspace():
 					"links": [
 						{"label": "Garage Vehicle", "type": "Link", "link_type": "DocType", "link_to": "Garage Vehicle", "onboard": 0},
 						{"label": "Project", "type": "Link", "link_type": "DocType", "link_to": "Project", "onboard": 0},
-						{"label": "Reports", "type": "Link", "link_type": "Report", "link_to": "Revenue by Month", "onboard": 0},
+						{"label": "Reports", "type": "Link", "link_type": "Report", "link_to": "Job Profitability", "onboard": 0},
 					],
 					"shortcuts": [],
 					"sequence_id": 7,
@@ -286,14 +296,184 @@ def _report_customer_statement(filters):
 	return cols, rows
 
 
-# Registered garage reports (Stock Count Variance is intentionally absent).
+def _date_range(filters, default_days=365):
+	from frappe.utils import add_days
 
-_register("Slow Moving Parts", "Item", _report_slow_moving, None)
-_register("Stock Transfers", "Stock Entry", _report_stock_transfers, None)
-_register("Revenue by Month", "Sales Invoice", _report_revenue_by_month, None)
-_register("Payment Summary", "Payment Entry", _report_payment_summary, None)
-_register("Outstanding Receivables", "Sales Invoice", _report_outstanding, None)
-_register("Customer Statement Summary", "Sales Invoice", _report_customer_statement, None)
+	from_date = filters.get("from_date") or add_days(nowdate(), -default_days)
+	to_date = filters.get("to_date") or nowdate()
+	return from_date, to_date
+
+
+def _report_wip_aging(filters):
+	stage = filters.get("stage")
+	clause = "AND p.garage_stage = %(stage)s" if stage else ""
+	rows = frappe.db.sql(
+		f"""
+		SELECT p.name, p.project_name, p.garage_vehicle, p.garage_stage,
+		       p.stage_changed_on, p.promise_date, p.technician, e.employee_name,
+		       DATEDIFF(CURDATE(), COALESCE(p.promise_date, DATE(p.stage_changed_on))) AS days_late
+		FROM `tabProject` p
+		LEFT JOIN `tabEmployee` e ON e.name = p.technician
+		WHERE p.garage_vehicle IS NOT NULL AND p.garage_vehicle <> ''
+		  AND p.company = %(company)s
+		  AND p.status NOT IN ('Completed', 'Cancelled')
+		  {clause}
+		ORDER BY days_late DESC
+		""",
+		{"company": filters.get("company"), "stage": stage},
+		as_dict=True,
+	)
+	cols = [
+		_col("Job", "name", "Link", 150, "Project"),
+		_col("Vehicle", "garage_vehicle", "Link", 130, "Garage Vehicle"),
+		_col("Stage", "garage_stage", "Data", 110),
+		_col("Stage Since", "stage_changed_on", "Datetime", 150),
+		_col("Promise Date", "promise_date", "Date", 110),
+		_col("Technician", "employee_name", "Data", 140),
+		_col("Days Late", "days_late", "Int", 90),
+	]
+	return cols, rows
+
+
+def _report_job_profitability(filters):
+	from_date, to_date = _date_range(filters)
+	rows = frappe.db.sql(
+		"""
+		SELECT p.name, p.garage_vehicle, p.garage_stage,
+		       p.total_billed_amount, p.total_purchase_cost,
+		       p.total_consumed_material_cost, p.total_costing_amount,
+		       p.other_direct_cost, p.gross_margin, p.job_profit
+		FROM `tabProject` p
+		WHERE p.garage_vehicle IS NOT NULL AND p.garage_vehicle <> ''
+		  AND p.company = %(company)s
+		  AND DATE(COALESCE(p.received_on, p.creation)) BETWEEN %(from_date)s AND %(to_date)s
+		ORDER BY p.job_profit DESC
+		""",
+		{"company": filters.get("company"), "from_date": from_date, "to_date": to_date},
+		as_dict=True,
+	)
+	cols = [
+		_col("Job", "name", "Link", 150, "Project"),
+		_col("Vehicle", "garage_vehicle", "Link", 130, "Garage Vehicle"),
+		_col("Stage", "garage_stage", "Data", 110),
+		_col("Billed", "total_billed_amount", "Currency", 120),
+		_col("Purchases", "total_purchase_cost", "Currency", 120),
+		_col("Material", "total_consumed_material_cost", "Currency", 120),
+		_col("Labour", "total_costing_amount", "Currency", 120),
+		_col("Direct Cost", "other_direct_cost", "Currency", 120),
+		_col("Gross Margin", "gross_margin", "Currency", 120),
+		_col("Job Profit", "job_profit", "Currency", 130),
+	]
+	return cols, rows
+
+
+def _report_parts_consumption(filters):
+	from_date, to_date = _date_range(filters)
+	rows = frappe.db.sql(
+		"""
+		SELECT se.project, p.garage_vehicle, sed.item_code, sed.item_name,
+		       SUM(CASE WHEN se.purpose = 'Material Issue' THEN sed.qty ELSE 0 END) AS issued,
+		       SUM(CASE WHEN se.purpose = 'Material Receipt' THEN sed.qty ELSE 0 END) AS returned,
+		       SUM(CASE WHEN se.purpose = 'Material Issue' THEN sed.qty ELSE -sed.qty END) AS net_qty,
+		       SUM(CASE WHEN se.purpose = 'Material Issue' THEN sed.amount ELSE -sed.amount END) AS net_cost
+		FROM `tabStock Entry` se
+		JOIN `tabStock Entry Detail` sed ON sed.parent = se.name
+		LEFT JOIN `tabProject` p ON p.name = se.project
+		WHERE se.docstatus = 1 AND se.company = %(company)s
+		  AND se.project IS NOT NULL AND se.project <> ''
+		  AND se.purpose IN ('Material Issue', 'Material Receipt')
+		  AND se.posting_date BETWEEN %(from_date)s AND %(to_date)s
+		GROUP BY se.project, p.garage_vehicle, sed.item_code, sed.item_name
+		ORDER BY se.project, sed.item_code
+		""",
+		{"company": filters.get("company"), "from_date": from_date, "to_date": to_date},
+		as_dict=True,
+	)
+	cols = [
+		_col("Job", "project", "Link", 150, "Project"),
+		_col("Vehicle", "garage_vehicle", "Link", 130, "Garage Vehicle"),
+		_col("Item", "item_code", "Link", 140, "Item"),
+		_col("Item Name", "item_name", "Data", 180),
+		_col("Issued", "issued", "Float", 90),
+		_col("Returned", "returned", "Float", 90),
+		_col("Net Qty", "net_qty", "Float", 90),
+		_col("Net Cost", "net_cost", "Currency", 120),
+	]
+	return cols, rows
+
+
+def _report_technician_utilization(filters):
+	from_date, to_date = _date_range(filters, 30)
+	rows = frappe.db.sql(
+		"""
+		SELECT ts.employee, e.employee_name, td.activity_type,
+		       SUM(td.hours) AS actual_hours,
+		       SUM(td.billing_hours) AS sold_hours,
+		       SUM(td.base_costing_amount) AS labour_cost
+		FROM `tabTimesheet Detail` td
+		JOIN `tabTimesheet` ts ON ts.name = td.parent
+		LEFT JOIN `tabEmployee` e ON e.name = ts.employee
+		WHERE ts.docstatus = 1 AND ts.company = %(company)s
+		  AND td.project IS NOT NULL AND td.project <> ''
+		  AND td.from_time BETWEEN %(from_date)s AND %(to_date)s
+		GROUP BY ts.employee, e.employee_name, td.activity_type
+		ORDER BY actual_hours DESC
+		""",
+		{"company": filters.get("company"), "from_date": from_date, "to_date": to_date},
+		as_dict=True,
+	)
+	cols = [
+		_col("Employee", "employee", "Link", 130, "Employee"),
+		_col("Employee Name", "employee_name", "Data", 160),
+		_col("Activity", "activity_type", "Link", 130, "Activity Type"),
+		_col("Actual Hours", "actual_hours", "Float", 110),
+		_col("Sold Hours", "sold_hours", "Float", 110),
+		_col("Labour Cost", "labour_cost", "Currency", 120),
+	]
+	return cols, rows
+
+
+def _report_repeat_repairs(filters):
+	from_date, to_date = _date_range(filters)
+	rows = frappe.db.sql(
+		"""
+		SELECT p.name, p.garage_vehicle, p.visit_type, p.rework_of,
+		       p.received_on, p.job_outcome, p.warranty_until,
+		       orig.received_on AS original_date,
+		       DATEDIFF(DATE(p.received_on), DATE(orig.received_on)) AS days_to_comeback,
+		       p.total_consumed_material_cost + p.total_costing_amount AS warranty_cost
+		FROM `tabProject` p
+		LEFT JOIN `tabProject` orig ON orig.name = p.rework_of
+		WHERE p.garage_vehicle IS NOT NULL AND p.garage_vehicle <> ''
+		  AND p.company = %(company)s
+		  AND p.visit_type IN ('Rework', 'Warranty')
+		  AND DATE(COALESCE(p.received_on, p.creation)) BETWEEN %(from_date)s AND %(to_date)s
+		ORDER BY p.received_on DESC
+		""",
+		{"company": filters.get("company"), "from_date": from_date, "to_date": to_date},
+		as_dict=True,
+	)
+	cols = [
+		_col("Job", "name", "Link", 150, "Project"),
+		_col("Vehicle", "garage_vehicle", "Link", 130, "Garage Vehicle"),
+		_col("Visit Type", "visit_type", "Data", 110),
+		_col("Original Job", "rework_of", "Link", 150, "Project"),
+		_col("Original Date", "original_date", "Date", 120),
+		_col("Comeback In (days)", "days_to_comeback", "Int", 130),
+		_col("Outcome", "job_outcome", "Data", 110),
+		_col("Warranty Until", "warranty_until", "Date", 120),
+		_col("Warranty Cost", "warranty_cost", "Currency", 130),
+	]
+	return cols, rows
+
+
+# Registered garage reports (garage-specific only; duplicates delegate to native).
+
+_register("Garage WIP Aging", "Project", _report_wip_aging, None)
+_register("Job Profitability", "Project", _report_job_profitability, None)
+_register("Parts Consumption", "Stock Entry", _report_parts_consumption, None)
+_register("Technician Utilization & Efficiency", "Timesheet", _report_technician_utilization, None)
+_register("Repeat Repairs & Warranty", "Project", _report_repeat_repairs, None)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -342,6 +522,18 @@ def run_report(report_name: str, filters: dict | str | None = None):
 		raise
 	except Exception:
 		frappe.throw(_("Failed to run report {0}").format(report_name))
+
+
+def report_result(report_name, filters=None):
+	"""Execute a registry report for a native Desk Report, with guards."""
+	_require_reporting_role()
+	filters = _parse_filters(filters)
+	_require_company(filters)
+	_validate_filters(filters)
+	_require_report_permission(report_name)
+	cols, data = REPORT_REGISTRY[report_name]["handler"](filters)
+	data, _pagination = _paginate(data, filters)
+	return cols, data
 
 
 def _require_reporting_role():

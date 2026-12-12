@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import now_datetime
 
 ACTION_FLAG = "garage_action"
 OPEN_STATUSES = ("Open", "On hold")
@@ -91,6 +92,7 @@ def transition(doc, stage, *, comment=None, reason=None, ignore_permissions=Fals
 	frappe.flags[ACTION_FLAG] = True
 	try:
 		doc.garage_stage = stage
+		doc.stage_changed_on = now_datetime()
 		doc.status = state["status"]
 		doc.percent_complete = state["percent_complete"]
 		doc.job_closed = state["job_closed"]

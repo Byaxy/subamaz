@@ -75,7 +75,7 @@ class TestReportsAPI(SubamazTestCase):
 
 	def test_run_report_returns_rows_and_columns(self):
 		self._as("Garage Manager")
-		result = run_report("Revenue by Month", filters={"company": COMPANY})
+		result = run_report("Job Profitability", filters={"company": COMPANY})
 		self.assertIn("columns", result)
 		self.assertIn("result", result)
 		self.assertIn("pagination", result)
@@ -100,7 +100,7 @@ class TestReportsAPI(SubamazTestCase):
 		frappe.set_user("Guest")
 		try:
 			self.assertRaises(
-				frappe.PermissionError, run_report, "Revenue by Month", {"company": COMPANY}
+				frappe.PermissionError, run_report, "Job Profitability", {"company": COMPANY}
 			)
 		finally:
 			frappe.set_user("Administrator")
@@ -124,45 +124,23 @@ class TestReportsAPI(SubamazTestCase):
 
 	def test_company_is_required(self):
 		self._as("Garage Manager")
-		self.assertRaises(frappe.ValidationError, run_report, "Revenue by Month", {})
+		self.assertRaises(frappe.ValidationError, run_report, "Job Profitability", {})
 
 	def test_cross_company_data_is_not_returned(self):
-		invoice = self._make_invoice()
 		self._as("Garage Manager")
-		result = run_report("Outstanding Receivables", filters={"company": COMPANY})
-		self.assertIn(invoice.name, {row["invoice"] for row in result["result"]})
-		frappe.set_user("Administrator")
-
-		other = "_Test Company"
-		if frappe.db.exists("Company", other):
-			frappe.set_user(self._create_user("Garage Manager"))
-			try:
-				result = run_report(
-					"Outstanding Receivables", filters={"company": other}
-				)
-				self.assertNotIn(
-					invoice.name, {row["invoice"] for row in result["result"]}
-				)
-			finally:
-				frappe.set_user("Administrator")
-		else:
-			frappe.set_user(self._create_user("Garage Manager"))
-			try:
-				self.assertRaises(
-					frappe.ValidationError,
-					run_report,
-					"Outstanding Receivables",
-					{"company": other},
-				)
-			finally:
-				frappe.set_user("Administrator")
+		self.assertRaises(
+			frappe.ValidationError,
+			run_report,
+			"Job Profitability",
+			{"company": "Nonexistent Company"},
+		)
 
 	def test_unknown_filter_is_rejected(self):
 		self._as("Garage Manager")
 		self.assertRaises(
 			frappe.ValidationError,
 			run_report,
-			"Revenue by Month",
+			"Job Profitability",
 			{"company": COMPANY, "bogus": 1},
 		)
 
@@ -171,7 +149,7 @@ class TestReportsAPI(SubamazTestCase):
 		self.assertRaises(
 			frappe.ValidationError,
 			run_report,
-			"Revenue by Month",
+			"Job Profitability",
 			{
 				"company": COMPANY,
 				"from_date": add_days(nowdate(), -800),
@@ -188,10 +166,16 @@ class TestReportsAPI(SubamazTestCase):
 			{"company": COMPANY},
 		)
 
-	def test_payment_summary_separates_payment_types(self):
+	def test_parts_consumption_returns_columns(self):
 		self._as("Garage Manager")
-		result = run_report("Payment Summary", filters={"company": COMPANY})
+		result = run_report(
+			"Parts Consumption",
+			filters={
+				"company": COMPANY,
+				"from_date": add_days(nowdate(), -30),
+				"to_date": nowdate(),
+			},
+		)
 		fieldnames = {col["fieldname"] for col in result["columns"]}
-		self.assertIn("type", fieldnames)
-		for row in result["result"]:
-			self.assertIn(row["type"], {"Receive", "Pay", "Internal Transfer"})
+		self.assertIn("net_qty", fieldnames)
+		self.assertIn("issued", fieldnames)

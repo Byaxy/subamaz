@@ -46,6 +46,7 @@ def check_in(
 	items_left_in_car=None,
 	visit_type="New Repair",
 	rework_of=None,
+	promise_date=None,
 ):
 	_require(*CHECKIN_ROLES)
 	vehicle = frappe.get_doc("Garage Vehicle", garage_vehicle, for_update=True)
@@ -75,6 +76,8 @@ def check_in(
 	project.customer = vehicle.customer
 	project.garage_stage = "Received"
 	project.received_on = now_datetime()
+	project.stage_changed_on = project.received_on
+	project.promise_date = promise_date
 	project.visit_type = visit_type or "New Repair"
 	project.rework_of = rework_of
 	project.odometer_in = odometer_in
@@ -373,6 +376,54 @@ def get_job_actions(project):
 	"""Server-computed action manifest for a garage job."""
 	doc = _get("Project", project)
 	return build_job_actions(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def new_draft_quotation(project, billing_type="Repair"):
+	"""Create a prefilled native draft Quotation and let the user edit it."""
+	_require(*QUOTE_ROLES)
+	doc = _get("Project", project, "write")
+	if billing_type == "Extra Work":
+		if doc.garage_stage not in WORKING_STAGES:
+			frappe.throw(_("Extra work can only be quoted on an approved job."))
+	elif doc.garage_stage not in ("Received", "Check-up"):
+		frappe.throw(_("A quotation can only be made before approval."))
+	quotation = _build_quotation(doc, [], billing_type)
+	quotation.insert()
+	return {"quotation": quotation.name}
+
+
+@frappe.whitelist()
+def get_workshop_rows(project):
+	"""Server data for the Technician workshop dialog."""
+	doc = _get("Project", project)
+	rows = [
+		{
+			"name": row.name,
+			"qty": row.qty,
+			"description": row.description,
+			"kind": row.kind,
+			"item": row.item,
+			"task": row.task,
+			"done": row.done,
+			"issued_qty": row.get("issued_qty") or 0,
+			"returned_qty": row.get("returned_qty") or 0,
+		}
+		for row in doc.get("work_items") or []
+	]
+	tasks = frappe.get_all(
+		"Task",
+		filters={"project": doc.name},
+		fields=["name", "subject", "status"],
+	)
+	return {
+		"project": doc.name,
+		"stage": doc.garage_stage,
+		"job_closed": doc.job_closed,
+		"editable": doc.garage_stage in ("In Repair", "Quality Check") and not doc.job_closed,
+		"work_items": rows,
+		"tasks": tasks,
+	}
 
 
 @frappe.whitelist(methods=["POST"])

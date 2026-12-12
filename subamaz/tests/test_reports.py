@@ -15,7 +15,7 @@ class TestReportsCross(SubamazTestCase):
 		ensure_garage_reports()
 		ensure_garage_workspace()
 
-		self.assertEqual(len(REPORT_REGISTRY), 6)
+		self.assertEqual(len(REPORT_REGISTRY), 5)
 		for report_name in REPORT_REGISTRY:
 			self.assertTrue(
 				frappe.db.exists("Report", report_name), f"Report {report_name} missing"

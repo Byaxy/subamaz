@@ -60,6 +60,8 @@ fixtures = [
 app_include_css = ["/assets/subamaz/css/theme.css"]
 app_include_js = [
 	"/assets/subamaz/js/theme.js",
+	"/assets/subamaz/js/garage_actions.js",
+	"/assets/subamaz/js/garage_kanban.js",
 	"/assets/subamaz/js/vehicle_action.js",
 	"/assets/subamaz/js/backfill.js",
 ]

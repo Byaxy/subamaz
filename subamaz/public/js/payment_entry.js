@@ -32,5 +32,6 @@ function maybe_add_receipt_button(frm) {
 frappe.ui.form.on("Payment Entry", {
 	refresh(frm) {
 		maybe_add_receipt_button(frm);
+		if (frm.doc.project) subamaz.garage.add_open_job(frm);
 	},
 });

@@ -54,6 +54,9 @@ def after_migrate():
 
 	sync_accounts_sidebar()
 	sync_garage_sidebar()
+	from subamaz.garage.workspace import ensure as ensure_garage_workspace
+
+	ensure_garage_workspace()
 
 
 def _sync_dock_mirrors():
