@@ -1,0 +1,242 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "status",
+  "filters_json",
+  "grouping_version",
+  "schema_version",
+  "proposal_hash",
+  "requested_by",
+  "reviewed_by",
+  "reviewed_on",
+  "backup_reference",
+  "dry_run_confirmed",
+  "tag_sle",
+  "override_reason",
+  "baseline_json",
+  "reconciliation_json",
+  "started_on",
+  "completed_on",
+  "current_position",
+  "last_error",
+  "total_items",
+  "processed_items",
+  "changed_items",
+  "skipped_items",
+  "conflict_items",
+  "failed_items",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "options": "GBB-.YYYY.-.#####",
+   "default": "GBB-.YYYY.-.#####",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nReviewed\nRunning\nCompleted\nCompleted with Warnings\nFailed\nCancelled",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filters_json",
+   "fieldtype": "Code",
+   "label": "Filters",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "grouping_version",
+   "fieldtype": "Data",
+   "label": "Grouping Version",
+   "default": "h6-v1"
+  },
+  {
+   "fieldname": "schema_version",
+   "fieldtype": "Data",
+   "label": "Schema Version",
+   "default": "1"
+  },
+  {
+   "fieldname": "proposal_hash",
+   "fieldtype": "Data",
+   "label": "Proposal Hash",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Reviewed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "backup_reference",
+   "fieldtype": "Data",
+   "label": "Backup Reference"
+  },
+  {
+   "fieldname": "dry_run_confirmed",
+   "fieldtype": "Check",
+   "label": "Dry Run Confirmed"
+  },
+  {
+   "fieldname": "tag_sle",
+   "fieldtype": "Check",
+   "label": "Tag Stock Ledger Project"
+  },
+  {
+   "fieldname": "override_reason",
+   "fieldtype": "Small Text",
+   "label": "Reassignment Override Reason"
+  },
+  {
+   "fieldname": "baseline_json",
+   "fieldtype": "Code",
+   "label": "Baseline",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reconciliation_json",
+   "fieldtype": "Code",
+   "label": "Reconciliation",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "label": "Completed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "current_position",
+   "fieldtype": "Int",
+   "label": "Current Position",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last Error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_items",
+   "fieldtype": "Int",
+   "label": "Total Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "processed_items",
+   "fieldtype": "Int",
+   "label": "Processed Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "changed_items",
+   "fieldtype": "Int",
+   "label": "Changed Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_items",
+   "fieldtype": "Int",
+   "label": "Skipped Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "conflict_items",
+   "fieldtype": "Int",
+   "label": "Conflict Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "failed_items",
+   "fieldtype": "Int",
+   "label": "Failed Items",
+   "read_only": 1
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "Garage Backfill Item"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Subamaz",
+ "name": "Garage Backfill Batch",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Garage Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "submit": 0,
+   "cancel": 0,
+   "amend": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "submit": 0,
+   "cancel": 0,
+   "amend": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "is_submittable": 0,
+ "autoname": "naming_series:"
+}

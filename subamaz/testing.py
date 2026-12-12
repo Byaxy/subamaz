@@ -62,6 +62,10 @@ SWEEP_DOCTYPES = [
 	"Landed Cost Voucher",
 	"Expense",
 	"Stock Entry",
+	"Garage Backfill Batch",
+	"Garage Deferred Repair",
+	"Garage Service Template",
+	"Garage Inspection Template",
 	"User",
 ]
 
@@ -104,6 +108,10 @@ TRACKED_DOCTYPES = [
 	"Landed Cost Voucher",
 	"Expense",
 	"Stock Entry",
+	"Garage Backfill Batch",
+	"Garage Deferred Repair",
+	"Garage Service Template",
+	"Garage Inspection Template",
 	"User",
 ]
 

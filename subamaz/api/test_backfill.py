@@ -1,19 +1,22 @@
-from unittest import mock
+# Copyright (c) 2026, SubaMaz Contributors
+# See license.txt
 
 import frappe
 from frappe.utils import add_days, nowdate
 
 from subamaz.api.backfill import (
 	assign_documents,
-	build_preview,
 	commit,
+	create_batch,
+	get_batch,
 	preview,
-	sync_vehicle_history,
+	review_batch,
 )
+from subamaz.garage import backfill as service
 from subamaz.testing import SubamazTestCase
 
 
-class TestBackfill(SubamazTestCase):
+class TestBackfillBatches(SubamazTestCase):
 	def setUp(self):
 		super().setUp()
 		suffix = frappe.generate_hash(length=5)
@@ -94,260 +97,118 @@ class TestBackfill(SubamazTestCase):
 		invoice.submit()
 		return invoice
 
-	def _make_payment(self, invoice):
-		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+	def _batch(self, filters=None):
+		name = create_batch(filters or {"garage_vehicle": self.vehicle.name})["batch"]
+		review_batch(name, "backup-001", 1)
+		return name
 
-		payment = get_payment_entry(
-			"Sales Invoice",
-			invoice.name,
-			party_amount=invoice.outstanding_amount,
-			bank_account="Cash - SM",
-		)
-		payment.mode_of_payment = "Cash"
-		payment.insert()
-		payment.submit()
-		return payment
-
-	def _make_project(self, customer=None, vehicle=None):
-		suffix = frappe.generate_hash(length=6)
-		return frappe.get_doc(
-			{
-				"doctype": "Project",
-				"project_name": f"Backfill Job {suffix}",
-				"garage_vehicle": vehicle or self.vehicle.name,
-				"customer": customer or self.customer.name,
-				"garage_stage": "Approved",
-				"received_on": nowdate(),
-			}
-		).insert()
-
-	def _preview(self, **filters):
-		return build_preview({"garage_vehicle": self.vehicle.name, **filters})
-
-	def _create_user(self, role=None):
-		suffix = frappe.generate_hash(length=5)
+	def test_guest_and_operational_roles_cannot_create_batch(self):
+		frappe.set_user("Guest")
+		try:
+			self.assertRaises(frappe.PermissionError, create_batch, {})
+		finally:
+			frappe.set_user("Administrator")
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
-				"email": f"backfill.{suffix}@example.com",
-				"first_name": "Backfill",
+				"email": f"tech.bf.{frappe.generate_hash(length=5)}@example.com",
+				"first_name": "Tech",
 				"send_welcome_email": 0,
-				"user_type": "System User" if role else "Website User",
-				"roles": [{"role": role}] if role else [],
+				"user_type": "System User",
+				"roles": [{"role": "Garage Technician"}],
 			}
-		)
-		return user.insert(ignore_permissions=True).name
-
-	def test_guest_cannot_preview_or_sync(self):
-		frappe.set_user("Guest")
+		).insert(ignore_permissions=True)
+		frappe.set_user(user.name)
 		try:
-			self.assertRaises(frappe.PermissionError, preview, "{}")
-			self.assertRaises(
-				frappe.PermissionError, sync_vehicle_history, self.vehicle.name
-			)
+			self.assertRaises(frappe.PermissionError, create_batch, {})
 		finally:
 			frappe.set_user("Administrator")
 
-	def test_roleless_user_cannot_preview(self):
-		user = self._create_user()
-		frappe.set_user(user)
-		try:
-			self.assertRaises(frappe.PermissionError, preview, "{}")
-		finally:
-			frappe.set_user("Administrator")
+	def test_preview_is_read_only(self):
+		self._make_sales_order()
+		batches = frappe.db.count("Garage Backfill Batch")
+		projects = frappe.db.count("Project")
+		preview({"garage_vehicle": self.vehicle.name})
+		self.assertEqual(frappe.db.count("Garage Backfill Batch"), batches)
+		self.assertEqual(frappe.db.count("Project"), projects)
 
-	def test_operational_roles_cannot_preview_or_commit(self):
-		for role in (
-			"Garage Reception",
-			"Garage Technician",
-			"Garage Inspector",
-			"Garage Supervisor",
-		):
-			user = self._create_user(role)
-			frappe.set_user(user)
-			try:
-				self.assertRaises(frappe.PermissionError, preview, "{}")
-				self.assertRaises(frappe.PermissionError, commit, "{}")
-			finally:
-				frappe.set_user("Administrator")
-
-	def test_manager_preview_returns_only_wizard_fields(self):
-		order = self._make_sales_order()
-		user = self._create_user("Garage Manager")
-		frappe.set_user(user)
-		try:
-			result = preview(frappe.as_json({"garage_vehicle": self.vehicle.name}))
-		finally:
-			frappe.set_user("Administrator")
-		group = next(
-			row for row in result["groups"] if row["source_name"] == order.name
-		)
-		self.assertLessEqual(
-			set(group),
-			{
-				"key",
-				"source_doctype",
-				"source_name",
-				"customer",
-				"vehicle",
-				"company",
-				"amount",
-				"received_on",
-				"delivered_on",
-				"invoice_names",
-				"documents",
-				"still_in_garage",
-				"stage",
-			},
-		)
-
-	def test_unpermitted_document_is_not_leaked(self):
-		order = self._make_sales_order()
-		local_vehicle = self.vehicle.name
-		full = build_preview({"garage_vehicle": local_vehicle})
-		group = next(g for g in full["groups"] if g["source_name"] == order.name)
-		denied = group["documents"][0]["name"]
-		original = frappe.has_permission
-
-		def fake(doctype, ptype="read", doc=None, *args, **kwargs):
-			if doc == denied:
-				return False
-			return original(doctype, ptype, doc, *args, **kwargs)
-
-		with mock.patch.object(frappe, "has_permission", side_effect=fake):
-			filtered = build_preview({"garage_vehicle": local_vehicle})
-		names = {
-			doc["name"]
-			for row in filtered["groups"]
-			for doc in row["documents"]
-		}
-		self.assertNotIn(denied, names)
-
-	def test_preview_leaves_counts_unchanged(self):
+	def test_create_batch_records_audit_only(self):
 		order = self._make_sales_order()
 		self._make_invoice_from_order(order)
 		projects = frappe.db.count("Project")
-		comments = frappe.db.count("Comment")
-		build_preview({"garage_vehicle": self.vehicle.name})
+		name = create_batch({"garage_vehicle": self.vehicle.name})["batch"]
+		batch = frappe.get_doc("Garage Backfill Batch", name)
+		self.assertEqual(batch.status, "Draft")
+		self.assertTrue(batch.proposal_hash)
+		self.assertTrue(any(item.source_name == order.name for item in batch.items))
 		self.assertEqual(frappe.db.count("Project"), projects)
-		self.assertEqual(frappe.db.count("Comment"), comments)
 
-	def test_unknown_doctype_is_rejected(self):
-		user = self._create_user("Garage Manager")
-		frappe.set_user(user)
-		try:
-			self.assertRaises(
-				frappe.ValidationError,
-				assign_documents,
-				"User",
-				"Administrator",
-			)
-		finally:
-			frappe.set_user("Administrator")
-
-	def test_preview_filters_by_company(self):
-		order = self._make_sales_order()
-		result = build_preview(
-			{"garage_vehicle": self.vehicle.name, "company": "_Test Company"}
+	def test_review_requires_backup_and_dry_run(self):
+		name = create_batch({"garage_vehicle": self.vehicle.name})["batch"]
+		self.assertRaises(frappe.ValidationError, review_batch, name)
+		self.assertRaises(
+			frappe.ValidationError, review_batch, name, "backup-001", 0
 		)
-		self.assertNotIn(
-			order.name,
-			{group["source_name"] for group in result["groups"]},
+		review_batch(name, "backup-001", 1)
+		self.assertEqual(
+			frappe.db.get_value("Garage Backfill Batch", name, "status"), "Reviewed"
 		)
 
-	def test_preview_is_read_only(self):
+	def test_process_links_documents_and_is_idempotent(self):
 		order = self._make_sales_order()
 		invoice = self._make_invoice_from_order(order)
-		self._make_payment(invoice)
-		before = frappe.db.count("Project")
-		preview = self._preview()
-		self.assertEqual(before, frappe.db.count("Project"))
-		group = next(g for g in preview["groups"] if g["source_name"] == order.name)
-		self.assertEqual(
-			{doc["doctype"] for doc in group["documents"]},
-			{"Sales Order", "Sales Invoice", "Payment Entry"},
-		)
-		self.assertEqual(group["vehicle"], self.vehicle.name)
-
-	def test_commit_creates_historical_project_and_tags(self):
-		order = self._make_sales_order()
-		invoice = self._make_invoice_from_order(order)
-		payment = self._make_payment(invoice)
-		preview = self._preview()
-		result = commit(preview)
-		self.assertEqual(result["created"], 1)
-		project = frappe.get_doc("Project", result["projects"][0])
-		self.assertTrue(project.is_backfilled)
-		self.assertEqual(project.garage_stage, "Delivered")
-		self.assertEqual(project.status, "Completed")
-		self.assertEqual(frappe.db.get_value("Sales Order", order.name, "project"), project.name)
-		self.assertEqual(frappe.db.get_value("Sales Invoice", invoice.name, "project"), project.name)
-		self.assertEqual(frappe.db.get_value("Payment Entry", payment.name, "project"), project.name)
+		name = self._batch()
+		result = service.process_batch(name)
+		self.assertEqual(result["status"], "Completed")
+		project = frappe.db.get_value("Sales Order", order.name, "project")
+		self.assertTrue(project)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", invoice.name, "project"), project)
 		self.assertEqual(
 			frappe.db.get_value("Sales Invoice Item", {"parent": invoice.name}, "project"),
-			project.name,
+			project,
 		)
-
-	def test_commit_is_idempotent(self):
-		order = self._make_sales_order()
-		self._make_invoice_from_order(order)
-		preview = self._preview()
-		before = frappe.db.count("Project")
-		commit(preview)
-		second = commit(preview)
-		self.assertEqual(second["created"], 0)
-		self.assertEqual(frappe.db.count("Project"), before + 1)
-
-	def test_preview_groups_direct_invoice(self):
-		invoice = self._make_direct_invoice()
-		preview = self._preview()
-		keys = {group["key"] for group in preview["groups"]}
-		self.assertIn(f"Sales Invoice:{invoice.name}", keys)
-
-	def test_invoice_without_vehicle_is_skipped(self):
-		invoice = self._make_direct_invoice(vehicle=False)
-		preview = build_preview({"customer": self.customer.name})
-		skipped = {(row["doctype"], row["name"]) for row in preview["skipped"]}
-		self.assertIn(("Sales Invoice", invoice.name), skipped)
-
-	def test_assign_to_existing_project(self):
-		invoice = self._make_direct_invoice()
-		project = self._make_project()
-		result = assign_documents("Sales Invoice", invoice.name, project=project.name)
-		self.assertEqual(result["project"], project.name)
-		self.assertEqual(frappe.db.get_value("Sales Invoice", invoice.name, "project"), project.name)
+		comments = frappe.db.count("Comment", {"reference_name": invoice.name})
+		service.process_batch(name)
 		self.assertEqual(
-			frappe.db.get_value("Sales Invoice Item", {"parent": invoice.name}, "project"),
-			project.name,
+			frappe.db.count("Comment", {"reference_name": invoice.name}), comments
 		)
+		batch = get_batch(name)
+		self.assertEqual(batch["status"], "Completed")
 
-	def test_customer_mismatch_is_blocked(self):
-		invoice = self._make_direct_invoice()
+	def test_stale_fingerprint_becomes_conflict(self):
+		order = self._make_sales_order()
+		name = self._batch()
 		other = frappe.get_doc(
-			{"doctype": "Customer", "customer_name": f"Other {frappe.generate_hash(length=5)}"}
-		).insert()
-		other_vehicle = frappe.get_doc(
 			{
 				"doctype": "Garage Vehicle",
-				"registration_number": f"OTH-{frappe.generate_hash(length=5)}",
-				"customer": other.name,
+				"registration_number": f"OT-{frappe.generate_hash(length=5)}",
+				"vin": frappe.generate_hash(length=17),
+				"customer": self.customer.name,
 			}
 		).insert()
-		project = self._make_project(customer=other.name, vehicle=other_vehicle.name)
-		self.assertRaises(
-			frappe.ValidationError,
-			assign_documents,
-			"Sales Invoice",
-			invoice.name,
-			project.name,
-		)
+		frappe.db.set_value("Sales Order", order.name, "garage_vehicle", other.name)
+		service.process_batch(name)
+		batch = get_batch(name)
+		item = next(row for row in batch["items"] if row["source_name"] == order.name)
+		self.assertEqual(item["status"], "Conflict")
 
-	def test_assign_open_job_keeps_stage(self):
+	def test_counter_sale_is_skipped(self):
+		invoice = self._make_direct_invoice(vehicle=False)
+		name = create_batch({"customer": self.customer.name})["batch"]
+		review_batch(name, "backup-001", 1)
+		service.process_batch(name)
+		batch = get_batch(name)
+		item = next(row for row in batch["items"] if row["source_name"] == invoice.name)
+		self.assertEqual(item["status"], "Skipped")
+
+	def test_company_filter_excludes_other_company(self):
 		order = self._make_sales_order()
-		result = assign_documents(
-			"Sales Order", order.name, still_in_garage=1, stage="In Repair"
+		name = create_batch({"company": "_Test Company"})["batch"]
+		batch = frappe.get_doc("Garage Backfill Batch", name)
+		self.assertNotIn(order.name, {item.source_name for item in batch.items})
+
+	def test_legacy_write_endpoints_are_disabled(self):
+		self.assertRaises(frappe.PermissionError, commit, {})
+		self.assertRaises(
+			frappe.PermissionError, assign_documents, "Sales Order", "SAL-ORD-0001"
 		)
-		project = frappe.get_doc("Project", result["project"])
-		self.assertEqual(project.status, "Open")
-		self.assertEqual(project.garage_stage, "In Repair")
-		self.assertFalse(project.job_closed)

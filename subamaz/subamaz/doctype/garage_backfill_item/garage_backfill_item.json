@@ -1,0 +1,165 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "source_doctype",
+  "source_name",
+  "source_fingerprint",
+  "customer",
+  "garage_vehicle",
+  "company",
+  "candidate_source",
+  "existing_project",
+  "proposed_project",
+  "action",
+  "status",
+  "conflict_reason",
+  "override_reason",
+  "error",
+  "changed_rows",
+  "comments",
+  "gl_result",
+  "sle_result",
+  "proposed_json",
+  "applied_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_doctype",
+   "fieldtype": "Link",
+   "label": "Source DocType",
+   "options": "DocType",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source_name",
+   "fieldtype": "Data",
+   "label": "Source Name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source_fingerprint",
+   "fieldtype": "Data",
+   "label": "Fingerprint",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer"
+  },
+  {
+   "fieldname": "garage_vehicle",
+   "fieldtype": "Link",
+   "label": "Garage Vehicle",
+   "options": "Garage Vehicle",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "fieldname": "candidate_source",
+   "fieldtype": "Data",
+   "label": "Candidate"
+  },
+  {
+   "fieldname": "existing_project",
+   "fieldtype": "Link",
+   "label": "Existing Project",
+   "options": "Project"
+  },
+  {
+   "fieldname": "proposed_project",
+   "fieldtype": "Link",
+   "label": "Proposed Project",
+   "options": "Project"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Action",
+   "options": "Create\nLink\nReassign\nSkip\nConflict",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nDone\nSkipped\nConflict\nFailed",
+   "default": "Pending",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "conflict_reason",
+   "fieldtype": "Small Text",
+   "label": "Conflict Reason"
+  },
+  {
+   "fieldname": "override_reason",
+   "fieldtype": "Small Text",
+   "label": "Override Reason"
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error"
+  },
+  {
+   "fieldname": "changed_rows",
+   "fieldtype": "Int",
+   "label": "Changed Rows",
+   "read_only": 1
+  },
+  {
+   "fieldname": "comments",
+   "fieldtype": "Int",
+   "label": "Comments",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gl_result",
+   "fieldtype": "Data",
+   "label": "GL Result",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sle_result",
+   "fieldtype": "Data",
+   "label": "SLE Result",
+   "read_only": 1
+  },
+  {
+   "fieldname": "proposed_json",
+   "fieldtype": "Code",
+   "label": "Proposal",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "applied_json",
+   "fieldtype": "Code",
+   "label": "Applied",
+   "options": "JSON",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Subamaz",
+ "name": "Garage Backfill Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1
+}
