@@ -1,7 +1,15 @@
+from unittest import mock
+
 import frappe
 from frappe.utils import add_days, nowdate
 
-from subamaz.api.backfill import assign_documents, build_preview, commit
+from subamaz.api.backfill import (
+	assign_documents,
+	build_preview,
+	commit,
+	preview,
+	sync_vehicle_history,
+)
 from subamaz.testing import SubamazTestCase
 
 
@@ -115,6 +123,137 @@ class TestBackfill(SubamazTestCase):
 
 	def _preview(self, **filters):
 		return build_preview({"garage_vehicle": self.vehicle.name, **filters})
+
+	def _create_user(self, role=None):
+		suffix = frappe.generate_hash(length=5)
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": f"backfill.{suffix}@example.com",
+				"first_name": "Backfill",
+				"send_welcome_email": 0,
+				"user_type": "System User" if role else "Website User",
+				"roles": [{"role": role}] if role else [],
+			}
+		)
+		return user.insert(ignore_permissions=True).name
+
+	def test_guest_cannot_preview_or_sync(self):
+		frappe.set_user("Guest")
+		try:
+			self.assertRaises(frappe.PermissionError, preview, "{}")
+			self.assertRaises(
+				frappe.PermissionError, sync_vehicle_history, self.vehicle.name
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_roleless_user_cannot_preview(self):
+		user = self._create_user()
+		frappe.set_user(user)
+		try:
+			self.assertRaises(frappe.PermissionError, preview, "{}")
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_operational_roles_cannot_preview_or_commit(self):
+		for role in (
+			"Garage Reception",
+			"Garage Technician",
+			"Garage Inspector",
+			"Garage Supervisor",
+		):
+			user = self._create_user(role)
+			frappe.set_user(user)
+			try:
+				self.assertRaises(frappe.PermissionError, preview, "{}")
+				self.assertRaises(frappe.PermissionError, commit, "{}")
+			finally:
+				frappe.set_user("Administrator")
+
+	def test_manager_preview_returns_only_wizard_fields(self):
+		order = self._make_sales_order()
+		user = self._create_user("Garage Manager")
+		frappe.set_user(user)
+		try:
+			result = preview(frappe.as_json({"garage_vehicle": self.vehicle.name}))
+		finally:
+			frappe.set_user("Administrator")
+		group = next(
+			row for row in result["groups"] if row["source_name"] == order.name
+		)
+		self.assertLessEqual(
+			set(group),
+			{
+				"key",
+				"source_doctype",
+				"source_name",
+				"customer",
+				"vehicle",
+				"company",
+				"amount",
+				"received_on",
+				"delivered_on",
+				"invoice_names",
+				"documents",
+				"still_in_garage",
+				"stage",
+			},
+		)
+
+	def test_unpermitted_document_is_not_leaked(self):
+		order = self._make_sales_order()
+		local_vehicle = self.vehicle.name
+		full = build_preview({"garage_vehicle": local_vehicle})
+		group = next(g for g in full["groups"] if g["source_name"] == order.name)
+		denied = group["documents"][0]["name"]
+		original = frappe.has_permission
+
+		def fake(doctype, ptype="read", doc=None, *args, **kwargs):
+			if doc == denied:
+				return False
+			return original(doctype, ptype, doc, *args, **kwargs)
+
+		with mock.patch.object(frappe, "has_permission", side_effect=fake):
+			filtered = build_preview({"garage_vehicle": local_vehicle})
+		names = {
+			doc["name"]
+			for row in filtered["groups"]
+			for doc in row["documents"]
+		}
+		self.assertNotIn(denied, names)
+
+	def test_preview_leaves_counts_unchanged(self):
+		order = self._make_sales_order()
+		self._make_invoice_from_order(order)
+		projects = frappe.db.count("Project")
+		comments = frappe.db.count("Comment")
+		build_preview({"garage_vehicle": self.vehicle.name})
+		self.assertEqual(frappe.db.count("Project"), projects)
+		self.assertEqual(frappe.db.count("Comment"), comments)
+
+	def test_unknown_doctype_is_rejected(self):
+		user = self._create_user("Garage Manager")
+		frappe.set_user(user)
+		try:
+			self.assertRaises(
+				frappe.ValidationError,
+				assign_documents,
+				"User",
+				"Administrator",
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_preview_filters_by_company(self):
+		order = self._make_sales_order()
+		result = build_preview(
+			{"garage_vehicle": self.vehicle.name, "company": "_Test Company"}
+		)
+		self.assertNotIn(
+			order.name,
+			{group["source_name"] for group in result["groups"]},
+		)
 
 	def test_preview_is_read_only(self):
 		order = self._make_sales_order()

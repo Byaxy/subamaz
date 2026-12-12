@@ -15,11 +15,12 @@ class TestReportsCross(SubamazTestCase):
 		ensure_garage_reports()
 		ensure_garage_workspace()
 
-		self.assertEqual(len(REPORT_REGISTRY), 7)
+		self.assertEqual(len(REPORT_REGISTRY), 6)
 		for report_name in REPORT_REGISTRY:
 			self.assertTrue(
 				frappe.db.exists("Report", report_name), f"Report {report_name} missing"
 			)
+		self.assertNotIn("Stock Count Variance", REPORT_REGISTRY)
 
 		self.assertTrue(frappe.db.exists("Workspace", "Garage Overview"))
 		for card in ("Outstanding Invoices", "Revenue This Month"):

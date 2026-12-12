@@ -22,4 +22,5 @@ subamaz.patches.v1.reorder_project_garage_fields
 subamaz.patches.v1.remove_customer_signature
 subamaz.patches.v1.seed_garage_masters
 subamaz.patches.v1.add_garage_permissions
+subamaz.patches.v1.grant_garage_report_permissions
 subamaz.patches.v1.create_garage_kanban

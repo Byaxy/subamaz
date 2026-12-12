@@ -1,7 +1,12 @@
 import frappe
 
-# Legacy garage flow replaced by the Project-based job card. Delete records,
-# doctypes and every reference (reports, cards, workflow, print formats, links).
+# Legacy garage flow replaced by the Project-based job card.
+#
+# This patch is intentionally NON-DESTRUCTIVE (H1): it never deletes legacy
+# garage transactions or their DocTypes. It only cleans obsolete metadata
+# (reports, cards, workflow, print formats, navigation links) after proving that
+# no legacy rows exist. Historical records are immutable; removing them is a
+# separate, audited migration task.
 
 REMOVED_DOCTYPES = [
 	# child tables first
@@ -51,6 +56,13 @@ REMOVED_LINK_TARGETS = set(REMOVED_DOCTYPES) | set(REMOVED_REPORTS) | {"Task", "
 
 
 def execute():
+	counts = _legacy_row_counts()
+	_record_legacy_rows(counts)
+	if sum(counts.values()):
+		# Legacy transactions still exist. Preserve both the records and the
+		# metadata/navigation that describes them; never delete history here.
+		return
+
 	_delete_workflow()
 	_delete_reports()
 	_delete_number_cards()
@@ -58,14 +70,30 @@ def execute():
 	_delete_custom_fields()
 	_delete_workspaces()
 
-	_purge_records()
-	_delete_doctypes()
-
 	_prune_sidebar("Garage")
 	_prune_workspace("Garage")
 	_prune_dashboard("Garage")
 
 	frappe.clear_cache()
+
+
+def _legacy_row_counts():
+	"""Row counts for every legacy garage DocType still present on the site."""
+	return {
+		doctype: frappe.db.count(doctype)
+		for doctype in REMOVED_DOCTYPES
+		if frappe.db.exists("DocType", doctype)
+	}
+
+
+def _record_legacy_rows(counts):
+	total = sum(counts.values())
+	logger = frappe.logger("subamaz.migration")
+	if total:
+		logger.warning("Legacy garage docs preserved (not deleted): %s", counts)
+	else:
+		logger.info("No legacy garage rows found; running metadata-only cleanup.")
+	return total
 
 
 def _delete_doc(doctype, name):
@@ -99,20 +127,6 @@ def _delete_custom_fields():
 
 def _delete_workspaces():
 	_delete_doc("Workspace", "Garage Overview")
-
-
-def _purge_records():
-	for doctype in REMOVED_DOCTYPES:
-		if frappe.db.exists("DocType", doctype):
-			frappe.db.delete(doctype)
-
-
-def _delete_doctypes():
-	for doctype in REMOVED_DOCTYPES:
-		if frappe.db.exists("DocType", doctype):
-			frappe.delete_doc(
-				"DocType", doctype, ignore_permissions=True, ignore_missing=True, force=True
-			)
 
 
 def _prune_sidebar(name):

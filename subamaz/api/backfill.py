@@ -26,14 +26,14 @@ ITEM_TABLE = {
 STAGES = ("Approved", "In Repair", "Quality Check", "Ready")
 
 
-@frappe.whitelist()
-def preview(filters=None):
-	filters = _parse(filters)
-	return build_preview(filters)
+@frappe.whitelist(methods=["GET"])
+def preview(filters: dict | str | None = None):
+	_require_manager()
+	return build_preview(_parse(filters))
 
 
 @frappe.whitelist(methods=["POST"])
-def commit(proposal=None, override_reason=None):
+def commit(proposal: dict | str | None = None, override_reason: str | None = None):
 	_require_manager()
 	proposal = _parse(proposal) or build_preview({})
 	results = []
@@ -48,15 +48,17 @@ def commit(proposal=None, override_reason=None):
 
 @frappe.whitelist(methods=["POST"])
 def assign_documents(
-	doctype,
-	name,
-	project=None,
-	override_reason=None,
-	still_in_garage=0,
-	stage=None,
+	doctype: str,
+	name: str,
+	project: str | None = None,
+	override_reason: str | None = None,
+	still_in_garage: int = 0,
+	stage: str | None = None,
 ):
 	_require_manager()
+	_require_linkable(doctype)
 	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("write")
 	if doc.docstatus != 1:
 		frappe.throw(_("Only submitted documents can be linked to a job."))
 	vehicle = _vehicle_for_document(doc)
@@ -70,8 +72,9 @@ def assign_documents(
 	return _commit_group(group, override_reason)
 
 
-@frappe.whitelist()
-def sync_vehicle_history(garage_vehicle):
+@frappe.whitelist(methods=["GET"])
+def sync_vehicle_history(garage_vehicle: str):
+	_require_manager()
 	return build_preview({"garage_vehicle": garage_vehicle})
 
 
@@ -104,16 +107,54 @@ def build_preview(filters):
 			{"doctype": "Quotation", "name": quotation.name, "reason": "quotation only; assign manually"}
 		)
 
-	return {
-		"groups": groups,
-		"skipped": skipped,
-		"totals": {
-			"groups": len(groups),
-			"documents": sum(len(group["documents"]) for group in groups),
-			"skipped": len(skipped),
-			"amount": sum(flt(group["amount"]) for group in groups),
+	return _filter_permitted(
+		{
+			"groups": groups,
+			"skipped": skipped,
+			"totals": {
+				"groups": len(groups),
+				"documents": sum(len(group["documents"]) for group in groups),
+				"skipped": len(skipped),
+				"amount": sum(flt(group["amount"]) for group in groups),
+			},
 		},
+		filters,
+	)
+
+
+def _filter_permitted(result, filters):
+	"""Drop anything the caller may not read and enforce an optional Company scope."""
+	company = filters.get("company")
+	groups = []
+	for group in result["groups"]:
+		if company and group.get("company") != company:
+			continue
+		if not _can_read("Garage Vehicle", group.get("vehicle")):
+			continue
+		documents = [
+			doc
+			for doc in group["documents"]
+			if _can_read(doc["doctype"], doc["name"])
+		]
+		if not documents:
+			continue
+		group["documents"] = documents
+		groups.append(group)
+	result["groups"] = groups
+	result["skipped"] = [
+		row for row in result["skipped"] if _can_read(row["doctype"], row["name"])
+	]
+	result["totals"] = {
+		"groups": len(groups),
+		"documents": sum(len(group["documents"]) for group in groups),
+		"skipped": len(result["skipped"]),
+		"amount": sum(flt(group["amount"]) for group in groups),
 	}
+	return result
+
+
+def _can_read(doctype, name):
+	return bool(name) and frappe.has_permission(doctype, "read", doc=name)
 
 
 def _orders(vehicle_filter, customer_filter):
@@ -195,6 +236,7 @@ def _direct_invoice_group(invoice, customer_filter):
 
 def _commit_group(group, override_reason):
 	key = group["key"]
+	_validate_group(group)
 	existing = frappe.db.get_value("Project", {"backfill_note": f"Backfilled: {key}"})
 	created = False
 	if existing:
@@ -236,8 +278,33 @@ def _create_project(group, key):
 	return project.name
 
 
+def _validate_group(group):
+	company = group.get("company")
+	if company and not frappe.db.exists("Company", company):
+		frappe.throw(_("Company {0} not found.").format(frappe.bold(company)))
+	vehicle = group.get("vehicle")
+	if vehicle and not _can_read("Garage Vehicle", vehicle):
+		frappe.throw(
+			_("You cannot verify garage vehicle {0}.").format(frappe.bold(vehicle)),
+			frappe.PermissionError,
+		)
+	for doc in group.get("documents") or []:
+		_require_linkable(doc["doctype"])
+		if not frappe.db.exists(doc["doctype"], doc["name"]):
+			frappe.throw(
+				_("{0} {1} not found.").format(doc["doctype"], frappe.bold(doc["name"]))
+			)
+		if not frappe.has_permission(doc["doctype"], "write", doc=doc["name"]):
+			frappe.throw(
+				_("You cannot edit {0} {1}.").format(doc["doctype"], frappe.bold(doc["name"])),
+				frappe.PermissionError,
+			)
+
+
 def _link_document(project, doctype, name, vehicle, override_reason=None):
+	_require_linkable(doctype)
 	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("write")
 	project_customer, project_vehicle = frappe.db.get_value(
 		"Project", project, ["customer", "garage_vehicle"]
 	)
@@ -450,6 +517,15 @@ def _parse(value):
 	if not value:
 		return {}
 	return frappe.parse_json(value) if isinstance(value, str) else value
+
+
+def _require_linkable(doctype):
+	if doctype not in LINKABLE:
+		frappe.throw(
+			_("Documents of type {0} cannot be linked to a garage job.").format(
+				frappe.bold(doctype)
+			)
+		)
 
 
 def _require_manager():

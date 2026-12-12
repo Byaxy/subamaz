@@ -9,9 +9,26 @@ from frappe.utils import add_days, getdate, nowdate
 # run_report — thin wrapper over Report / in-code registry
 # ---------------------------------------------------------------------------
 
-# In-code registry for the 12 garage reports. Column definitions are minimal but
+# In-code registry for the garage reports. Column definitions are minimal but
 # valid for desk and for api callers. Each handler returns (columns, data).
 REPORT_REGISTRY = {}
+
+REPORT_ROLES = ("Garage Manager", "Garage Accountant", "System Manager")
+DEPRECATED_REPORTS = {"Stock Count Variance"}
+ALLOWED_FILTERS = {
+	"company",
+	"from_date",
+	"to_date",
+	"days",
+	"customer",
+	"warehouse",
+	"item",
+	"start",
+	"limit_page_length",
+}
+MAX_RANGE_DAYS = 366
+DEFAULT_PAGE_LENGTH = 200
+MAX_PAGE_LENGTH = 500
 
 
 def _register(name, ref_doctype, handler, columns):
@@ -19,9 +36,12 @@ def _register(name, ref_doctype, handler, columns):
 
 
 def ensure_garage_reports():
-	"""Idempotently create 12 Report docs (is_standard=1, module Subamaz)."""
+	"""Idempotently create the garage Report docs (is_standard=1, module Subamaz)."""
 	if not frappe.db.exists("DocType", "Report"):
 		return
+	for name in DEPRECATED_REPORTS:
+		if frappe.db.exists("Report", name):
+			frappe.db.set_value("Report", name, "disabled", 1)
 	for name, info in REPORT_REGISTRY.items():
 		if frappe.db.exists("Report", name):
 			continue
@@ -157,30 +177,18 @@ def _report_slow_moving(filters):
 		FROM `tabItem` i
 		LEFT JOIN `tabStock Ledger Entry` sle ON sle.item_code=i.item_code
 		  AND sle.is_cancelled=0 AND sle.actual_qty<0 AND sle.posting_date>=%(cutoff)s
+		  AND sle.company=%(company)s
 		WHERE i.is_stock_item=1 AND i.disabled=0
 		GROUP BY i.item_code, i.item_name
 		HAVING consumed=0 OR consumed < 2
 		ORDER BY consumed ASC
 		LIMIT 200
 		""",
-		{"cutoff": cutoff},
+		{"cutoff": cutoff, "company": filters.get("company")},
 		as_dict=True,
 	)
 	cols = [_col("Item", "item", "Link", 140, "Item"), _col("Item Name", "item_name", "Data", 200), _col("Consumed", "consumed", "Float", 90)]
 	return cols, rows
-
-def _report_stock_variance(filters):
-	rows = frappe.db.sql(
-		"""
-		SELECT item_code as item, warehouse, actual_qty as system_qty
-		FROM `tabBin`
-		ORDER BY item_code LIMIT 200
-		""",
-		as_dict=True,
-	)
-	cols = [_col("Item", "item", "Link", 140, "Item"), _col("Warehouse", "warehouse", "Link", 120, "Warehouse"), _col("System Qty", "system_qty", "Float", 100)]
-	return cols, rows
-
 
 def _report_stock_transfers(filters):
 	from_date = filters.get("from_date") or add_days(nowdate(), -30)
@@ -190,10 +198,11 @@ def _report_stock_transfers(filters):
 		SELECT name, posting_date, from_warehouse, to_warehouse, stock_entry_type
 		FROM `tabStock Entry`
 		WHERE docstatus=1 AND purpose='Material Transfer'
+		  AND company=%(company)s
 		  AND posting_date BETWEEN %(from_date)s AND %(to_date)s
 		ORDER BY posting_date DESC
 		""",
-		{"from_date": from_date, "to_date": to_date},
+		{"from_date": from_date, "to_date": to_date, "company": filters.get("company")},
 		as_dict=True,
 	)
 	cols = [_col("Stock Entry", "name", "Link", 140, "Stock Entry"), _col("Posting Date", "posting_date", "Date", 110), _col("From", "from_warehouse", "Link", 120, "Warehouse"), _col("To", "to_warehouse", "Link", 120, "Warehouse")]
@@ -205,12 +214,13 @@ def _report_revenue_by_month(filters):
 	to_date = filters.get("to_date") or nowdate()
 	rows = frappe.db.sql(
 		"""
-		SELECT DATE_FORMAT(posting_date,'%%Y-%%m') as month, COUNT(*) as invoices, SUM(grand_total) as revenue
+		SELECT DATE_FORMAT(posting_date,'%%Y-%%m') as month, COUNT(*) as invoices, SUM(base_grand_total) as revenue
 		FROM `tabSales Invoice`
-		WHERE docstatus=1 AND posting_date BETWEEN %(from_date)s AND %(to_date)s
+		WHERE docstatus=1 AND company=%(company)s
+		  AND posting_date BETWEEN %(from_date)s AND %(to_date)s
 		GROUP BY month ORDER BY month
 		""",
-		{"from_date": from_date, "to_date": to_date},
+		{"from_date": from_date, "to_date": to_date, "company": filters.get("company")},
 		as_dict=True,
 	)
 	cols = [_col("Month", "month", "Data", 100), _col("Invoices", "invoices", "Int", 80), _col("Revenue", "revenue", "Currency", 120)]
@@ -222,27 +232,36 @@ def _report_payment_summary(filters):
 	to_date = filters.get("to_date") or nowdate()
 	rows = frappe.db.sql(
 		"""
-		SELECT mode_of_payment as mode, COUNT(*) as count, SUM(paid_amount) as total
+		SELECT payment_type as type, mode_of_payment as mode, COUNT(*) as count,
+		       SUM(base_paid_amount) as total
 		FROM `tabPayment Entry`
-		WHERE docstatus=1 AND posting_date BETWEEN %(from_date)s AND %(to_date)s
-		GROUP BY mode_of_payment
-		ORDER BY total DESC
+		WHERE docstatus=1 AND company=%(company)s
+		  AND posting_date BETWEEN %(from_date)s AND %(to_date)s
+		GROUP BY payment_type, mode_of_payment
+		ORDER BY payment_type, total DESC
 		""",
-		{"from_date": from_date, "to_date": to_date},
+		{"from_date": from_date, "to_date": to_date, "company": filters.get("company")},
 		as_dict=True,
 	)
-	cols = [_col("Mode", "mode", "Link", 120, "Mode of Payment"), _col("Count", "count", "Int", 80), _col("Total", "total", "Currency", 120)]
+	cols = [
+		_col("Type", "type", "Data", 130),
+		_col("Mode", "mode", "Link", 120, "Mode of Payment"),
+		_col("Count", "count", "Int", 80),
+		_col("Total", "total", "Currency", 120),
+	]
 	return cols, rows
 
 
 def _report_outstanding(filters):
 	rows = frappe.db.sql(
 		"""
-		SELECT name as invoice, customer, due_date, outstanding_amount, posting_date
+		SELECT name as invoice, customer, due_date,
+		       outstanding_amount * conversion_rate as outstanding_amount, posting_date
 		FROM `tabSales Invoice`
-		WHERE docstatus=1 AND outstanding_amount>0
+		WHERE docstatus=1 AND company=%(company)s AND outstanding_amount>0
 		ORDER BY due_date
 		""",
+		{"company": filters.get("company")},
 		as_dict=True,
 	)
 	cols = [_col("Invoice", "invoice", "Link", 140, "Sales Invoice"), _col("Customer", "customer", "Link", 140, "Customer"), _col("Due Date", "due_date", "Date", 110), _col("Outstanding", "outstanding_amount", "Currency", 120)]
@@ -252,22 +271,24 @@ def _report_outstanding(filters):
 def _report_customer_statement(filters):
 	rows = frappe.db.sql(
 		"""
-		SELECT customer, COUNT(*) as invoices, SUM(grand_total) as billed, SUM(outstanding_amount) as outstanding
+		SELECT customer, COUNT(*) as invoices,
+		       SUM(base_grand_total) as billed,
+		       SUM(outstanding_amount * conversion_rate) as outstanding
 		FROM `tabSales Invoice`
-		WHERE docstatus=1
+		WHERE docstatus=1 AND company=%(company)s
 		GROUP BY customer
 		ORDER BY outstanding DESC
 		""",
+		{"company": filters.get("company")},
 		as_dict=True,
 	)
 	cols = [_col("Customer", "customer", "Link", 140, "Customer"), _col("Invoices", "invoices", "Int", 80), _col("Billed", "billed", "Currency", 120), _col("Outstanding", "outstanding", "Currency", 120)]
 	return cols, rows
 
 
-# Register 7 reports
+# Registered garage reports (Stock Count Variance is intentionally absent).
 
 _register("Slow Moving Parts", "Item", _report_slow_moving, None)
-_register("Stock Count Variance", "Bin", _report_stock_variance, None)
 _register("Stock Transfers", "Stock Entry", _report_stock_transfers, None)
 _register("Revenue by Month", "Sales Invoice", _report_revenue_by_month, None)
 _register("Payment Summary", "Payment Entry", _report_payment_summary, None)
@@ -275,31 +296,111 @@ _register("Outstanding Receivables", "Sales Invoice", _report_outstanding, None)
 _register("Customer Statement Summary", "Sales Invoice", _report_customer_statement, None)
 
 
-@frappe.whitelist()
-def run_report(report_name, filters=None):
-	"""Thin wrapper: resolve Report by name, run with filters, return rows+columns."""
-	if isinstance(filters, str):
-		filters = frappe.parse_json(filters) or {}
-	filters = filters or {}
+@frappe.whitelist(methods=["GET"])
+def run_report(report_name: str, filters: dict | str | None = None):
+	"""Run a garage registry report or delegate to a permitted native Report."""
+	_require_reporting_role()
+	if report_name in DEPRECATED_REPORTS:
+		frappe.throw(
+			_("Report {0} is disabled until a physical count source exists.").format(
+				frappe.bold(report_name)
+			)
+		)
+	filters = _parse_filters(filters)
 
-	# Prefer in-code registry
 	if report_name in REPORT_REGISTRY:
+		_require_company(filters)
+		_validate_filters(filters)
+		_require_report_permission(report_name)
 		cols, data = REPORT_REGISTRY[report_name]["handler"](filters)
-		return {"report_name": report_name, "columns": cols, "result": data, "rows": data}
+		data, pagination = _paginate(data, filters)
+		return {
+			"report_name": report_name,
+			"columns": cols,
+			"result": data,
+			"rows": data,
+			"pagination": pagination,
+		}
 
-	# Fallback to DB Report (Standard/Script/Query)
 	if not frappe.db.exists("Report", report_name):
 		frappe.throw(_("Report {0} not found").format(report_name))
+	_require_report_permission(report_name)
 
-	# For Query Reports with `query`, we could execute, but we delegate to frappe's runner if available
 	try:
 		from frappe.desk.query_report import run as qr_run
 
-		# qr_run expects report_name and filters
 		result = qr_run(report_name, filters=filters)
-		# frappe's run returns dict with columns/result
 		if isinstance(result, dict):
-			return {"report_name": report_name, "columns": result.get("columns"), "result": result.get("result"), "rows": result.get("result")}
+			return {
+				"report_name": report_name,
+				"columns": result.get("columns"),
+				"result": result.get("result"),
+				"rows": result.get("result"),
+			}
 		return {"report_name": report_name, "result": result}
+	except frappe.PermissionError:
+		raise
 	except Exception:
 		frappe.throw(_("Failed to run report {0}").format(report_name))
+
+
+def _require_reporting_role():
+	if set(REPORT_ROLES) & set(frappe.get_roles()):
+		return
+	frappe.throw(
+		_("You need one of these roles: {0}.").format(", ".join(REPORT_ROLES)),
+		frappe.PermissionError,
+	)
+
+
+def _require_report_permission(report_name):
+	if not frappe.has_permission("Report", "read", doc=report_name):
+		frappe.throw(
+			_("You cannot run report {0}.").format(frappe.bold(report_name)),
+			frappe.PermissionError,
+		)
+
+
+def _require_company(filters):
+	company = filters.get("company")
+	if not company:
+		frappe.throw(_("Select a Company to run this report."))
+	if not frappe.db.exists("Company", company):
+		frappe.throw(_("Company {0} not found.").format(frappe.bold(company)))
+
+
+def _validate_filters(filters):
+	unknown = set(filters) - ALLOWED_FILTERS
+	if unknown:
+		frappe.throw(
+			_("Unknown report filters: {0}.").format(
+				", ".join(sorted(unknown))
+			)
+		)
+	from_date = filters.get("from_date")
+	to_date = filters.get("to_date")
+	if from_date and to_date:
+		span = getdate(to_date) - getdate(from_date)
+		if span.days > MAX_RANGE_DAYS:
+			frappe.throw(
+				_("Date range cannot exceed {0} days.").format(MAX_RANGE_DAYS)
+			)
+
+
+def _paginate(data, filters):
+	page_length = min(int(filters.get("limit_page_length") or DEFAULT_PAGE_LENGTH), MAX_PAGE_LENGTH)
+	start = max(int(filters.get("start") or 0), 0)
+	window = data[start : start + page_length]
+	pagination = {
+		"start": start,
+		"page_length": page_length,
+		"total": len(data),
+		"has_more": start + page_length < len(data),
+	}
+	return window, pagination
+
+
+def _parse_filters(filters):
+	if isinstance(filters, str):
+		filters = frappe.parse_json(filters) or {}
+	return filters or {}
