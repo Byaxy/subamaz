@@ -26,19 +26,6 @@ frappe.ui.form.on("Quotation", {
 });
 
 function add_quotation_actions(frm) {
-	if (frm.doc.docstatus === 0) {
-		frm.add_custom_button(
-			__("Submit Quotation"),
-			() =>
-				frappe.call({
-					method: "subamaz.api.garage.send_quotation",
-					args: { quotation: frm.doc.name },
-					freeze: true,
-					callback: () => frm.reload_doc(),
-				}),
-			__("Garage")
-		);
-	}
 	if (frm.doc.docstatus === 1) {
 		frm.add_custom_button(__("Line Decisions"), () => line_decisions_dialog(frm), __("Garage"));
 		frm.add_custom_button(

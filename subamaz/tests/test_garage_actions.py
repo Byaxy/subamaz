@@ -102,6 +102,8 @@ class TestGarageActions(SubamazTestCase):
 		doc.save()
 		new_draft_quotation(project)
 		actions = {row["name"]: row for row in get_job_actions(project)}
+		self.assertIn("open_draft_quotation", actions)
+		self.assertNotIn("make_quotation", actions)
 		for name in (
 			"apply_service_template",
 			"apply_inspection_template",

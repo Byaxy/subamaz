@@ -13,7 +13,7 @@ CLOSED_STATUSES = ("Completed", "Cancelled")
 TRANSITIONS = {
 	"Received": {"Check-up", "Quoted", "Cancelled"},
 	"Check-up": {"Quoted", "Declined", "Cancelled"},
-	"Quoted": {"Approved", "Declined", "Cancelled"},
+	"Quoted": {"Approved", "Declined", "Cancelled", "Check-up", "Received"},
 	"Approved": {"In Repair", "Ready", "Delivered"},
 	"In Repair": {"Quality Check", "Ready", "Delivered"},
 	"Quality Check": {"Ready", "In Repair"},

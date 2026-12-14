@@ -1,15 +1,20 @@
 {
  "actions": [],
+ "autoname": "field:template_name",
+ "creation": "2026-12-12 21:10:43.319748",
  "doctype": "DocType",
+ "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
   "template_name",
   "description",
+  "column_break_pfbk",
+  "active",
   "make",
   "model",
   "service_interval_days",
   "service_interval_km",
-  "active",
+  "section_break_pttn",
   "operations",
   "parts",
   "checklist"
@@ -18,9 +23,10 @@
   {
    "fieldname": "template_name",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "Template Name",
    "reqd": 1,
-   "in_list_view": 1
+   "unique": 1
   },
   {
    "fieldname": "description",
@@ -50,10 +56,10 @@
    "label": "Service Interval (km)"
   },
   {
+   "default": "1",
    "fieldname": "active",
    "fieldtype": "Check",
-   "label": "Active",
-   "default": "1"
+   "label": "Active"
   },
   {
    "fieldname": "operations",
@@ -72,48 +78,56 @@
    "fieldtype": "Table",
    "label": "Checklist",
    "options": "Garage Service Template Checklist Item"
+  },
+  {
+   "fieldname": "column_break_pfbk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_break_pttn",
+   "fieldtype": "Section Break"
   }
  ],
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-12 00:00:00.000000",
+ "modified": "2026-12-14 17:45:28.885332",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Service Template",
+ "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
   {
-   "role": "Garage Manager",
-   "read": 1,
-   "write": 1,
    "create": 1,
    "delete": 1,
-   "print": 1,
    "email": 1,
-   "report": 1,
    "export": 1,
-   "share": 1
-  },
-  {
-   "role": "Garage Service Advisor",
+   "print": 1,
    "read": 1,
-   "write": 1,
+   "report": 1,
+   "role": "Garage Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
    "create": 1,
-   "print": 1
+   "print": 1,
+   "read": 1,
+   "role": "Garage Service Advisor",
+   "write": 1
   },
   {
-   "role": "Garage Supervisor",
-   "read": 1
+   "read": 1,
+   "role": "Garage Supervisor"
   },
   {
-   "role": "Garage Technician",
-   "read": 1
+   "read": 1,
+   "role": "Garage Technician"
   }
  ],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": [],
- "editable_grid": 1,
- "is_submittable": 0,
- "autoname": "field:template_name"
+ "states": []
 }

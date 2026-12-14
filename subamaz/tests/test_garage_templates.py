@@ -108,3 +108,17 @@ class TestGarageTemplates(SubamazTestCase):
 		self.assertEqual(result["items"], 1)
 		item = frappe.get_doc("Quotation", quotation).items[0]
 		self.assertEqual(item.garage_source_finding, finding)
+
+
+	def test_template_applies_to_existing_draft_idempotently(self):
+		template = self._service_template()
+		draft = new_draft_quotation(self.project)["quotation"]
+		first = apply_service_template(self.project, template.name)
+		self.assertEqual(first["quotation"], draft)
+		self.assertGreater(first["items"], 0)
+		item_count = len(frappe.get_doc("Quotation", draft).items)
+		second = apply_service_template(self.project, template.name)
+		self.assertEqual(second["items"], 0)
+		self.assertEqual(second["tasks"], 0)
+		self.assertEqual(second["findings"], 0)
+		self.assertEqual(len(frappe.get_doc("Quotation", draft).items), item_count)

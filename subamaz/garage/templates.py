@@ -2,31 +2,44 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
-from subamaz.garage import permissions
+from subamaz.garage import permissions, quoting
 
 
 def apply_service_template(project, template_name):
-	"""Prepare a draft Quotation, planned Tasks and inspection responses."""
+	"""Create or extend the one open draft Quotation for this job."""
 	_require_template_access()
 	project_doc = frappe.get_doc("Project", project)
 	template = frappe.get_doc("Garage Service Template", template_name)
-	existing = frappe.db.get_value(
-		"Quotation", {"project": project_doc.name, "docstatus": 0}, "name"
-	)
-	if existing:
-		return {"quotation": existing, "existing": True, "tasks": 0, "findings": 0}
-	items = _template_items(template)
 	billing_type = (
 		"Repair"
 		if project_doc.garage_stage in ("Received", "Check-up")
 		else "Extra Work"
 	)
-	quotation = _build_quotation(project_doc, items, billing_type)
-	quotation.insert()
+	draft = quoting.open_draft(project_doc.name, billing_type)
+	if draft:
+		quotation = frappe.get_doc("Quotation", draft)
+		if quotation.get("garage_service_template") == template.name:
+			return {
+				"quotation": draft,
+				"existing": True,
+				"items": 0,
+				"tasks": 0,
+				"findings": 0,
+			}
+		items = _append_template_items(quotation, project_doc, template)
+		quotation.garage_service_template = template.name
+		quotation.save()
+	else:
+		template_items = _template_items(template)
+		quotation = _build_quotation(project_doc, template_items, billing_type)
+		quotation.garage_service_template = template.name
+		quotation.insert()
+		items = len(template_items)
 	tasks = _create_tasks(project_doc, template)
 	findings = _append_checklist(project_doc, template)
 	return {
 		"quotation": quotation.name,
+		"items": items,
 		"tasks": tasks,
 		"findings": findings,
 	}
@@ -112,6 +125,11 @@ def _template_items(template):
 def _create_tasks(project_doc, template):
 	created = 0
 	for row in template.operations:
+		marker = f"{template.name}:{row.name or row.idx}"
+		if frappe.db.exists(
+			"Task", {"project": project_doc.name, "garage_template_item": marker}
+		):
+			continue
 		task = frappe.get_doc(
 			{
 				"doctype": "Task",
@@ -121,6 +139,7 @@ def _create_tasks(project_doc, template):
 				"description": row.description,
 				"status": "Open",
 				"expected_time": cint(row.planned_hours) or None,
+				"garage_template_item": marker,
 			}
 		)
 		task.insert(ignore_permissions=True)
@@ -130,20 +149,37 @@ def _create_tasks(project_doc, template):
 
 def _append_checklist(project_doc, template):
 	created = 0
+	existing = {
+		row.template_item for row in project_doc.get("findings") or [] if row.template_item
+	}
 	for row in template.checklist:
+		marker = f"{template.name}:{row.name or row.idx}"
+		if marker in existing:
+			continue
 		project_doc.append(
 			"findings",
 			{
 				"checkpoint": row.instruction,
 				"instructions": row.guidance,
 				"result": "Pending",
-				"template_item": f"{template.name}:{row.name or row.idx}",
+				"template_item": marker,
 			},
 		)
 		created += 1
 	if created:
 		project_doc.save(ignore_permissions=True)
 	return created
+
+
+def _append_template_items(quotation, project_doc, template):
+	from subamaz.api.garage import _quotation_row, _selling_price_list
+
+	price_list = _selling_price_list(quotation.party_name or project_doc.customer)
+	count = 0
+	for row in _template_items(template):
+		quotation.append("items", _quotation_row(row, project_doc, price_list))
+		count += 1
+	return count
 
 
 def _require_template_access():

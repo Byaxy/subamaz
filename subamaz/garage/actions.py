@@ -1,7 +1,7 @@
 import frappe
 from frappe.model.document import Document
 
-from subamaz.garage import credits, permissions
+from subamaz.garage import credits, permissions, quoting
 
 WORKING_STAGES = ("Approved", "In Repair", "Quality Check", "Ready")
 
@@ -52,13 +52,18 @@ def get_job_actions(project):
 	if stage == "Received":
 		add("start_checkup", "Start Check-up", permissions.CHECKIN_ROLES, primary=True)
 	if stage in ("Received", "Check-up"):
-		add("make_quotation", "Make Quotation", permissions.QUOTE_ROLES)
+		if quoting.open_draft(doc.name, "Repair"):
+			add("open_draft_quotation", "Open Draft Quotation", permissions.QUOTE_ROLES)
+		else:
+			add("make_quotation", "Make Quotation", permissions.QUOTE_ROLES)
 	if stage == "Quoted":
-		add("send_quotation", "Submit Quotation", permissions.QUOTE_ROLES)
 		add("approve", "Record Approval", permissions.QUOTE_ROLES)
 		add("decline", "Record Decline", permissions.QUOTE_ROLES)
 	if stage in WORKING_STAGES:
-		add("extra_quotation", "Extra Quotation", permissions.QUOTE_ROLES)
+		if quoting.open_draft(doc.name, "Extra Work"):
+			add("open_extra_draft", "Open Extra Draft", permissions.QUOTE_ROLES)
+		else:
+			add("extra_quotation", "Extra Quotation", permissions.QUOTE_ROLES)
 	if stage in ("Received", "Check-up", *WORKING_STAGES):
 		add(
 			"apply_service_template",

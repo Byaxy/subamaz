@@ -6,6 +6,7 @@ from subamaz.garage import approvals as garage_approvals
 from subamaz.garage import billing as garage_billing
 from subamaz.garage import deferred as garage_deferred
 from subamaz.garage import labour as garage_labour
+from subamaz.garage import quoting as garage_quoting
 from subamaz.garage import stock as garage_stock
 from subamaz.garage import templates as garage_templates
 from subamaz.garage import warranty as garage_warranty
@@ -118,6 +119,13 @@ def make_quotation(project, items, billing_type="Repair"):
 	existing = _existing_draft_quotation(doc, items, billing_type)
 	if existing:
 		return {"quotation": existing, "existing": True}
+	open_draft = garage_quoting.open_draft(doc.name, billing_type)
+	if open_draft:
+		frappe.throw(
+			_("Draft quotation {0} already exists for this job. Open it to edit.").format(
+				frappe.bold(open_draft)
+			)
+		)
 
 	if billing_type == "Extra Work":
 		if doc.garage_stage not in ("Approved", "In Repair", "Quality Check", "Ready"):
@@ -127,8 +135,6 @@ def make_quotation(project, items, billing_type="Repair"):
 
 	quotation = _build_quotation(doc, items, billing_type)
 	quotation.insert()
-	if billing_type != "Extra Work":
-		set_stage(doc, "Quoted")
 	return {"quotation": quotation.name}
 
 
@@ -448,6 +454,9 @@ def new_draft_quotation(project, billing_type="Repair"):
 			frappe.throw(_("Extra work can only be quoted on an approved job."))
 	elif doc.garage_stage not in ("Received", "Check-up"):
 		frappe.throw(_("A quotation can only be made before approval."))
+	existing = garage_quoting.open_draft(doc.name, billing_type)
+	if existing:
+		return {"quotation": existing, "existing": True}
 	quotation = _build_quotation(doc, [], billing_type)
 	quotation.flags.ignore_mandatory = True
 	quotation.insert()

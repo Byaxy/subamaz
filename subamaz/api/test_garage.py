@@ -9,6 +9,7 @@ from subamaz.api.garage import (
 	decline,
 	get_item_rate,
 	make_quotation,
+	new_draft_quotation,
 	receive_deposit,
 	send_quotation,
 	start_checkup,
@@ -194,6 +195,9 @@ class TestGarageFlow(SubamazTestCase):
 		self.assertEqual(quotation.garage_billing_type, "Repair")
 		self.assertEqual(quotation.docstatus, 0)
 		project = frappe.get_doc("Project", project_id)
+		self.assertEqual(project.garage_stage, "Received")
+		quotation.submit()
+		project.reload()
 		self.assertEqual(project.garage_stage, "Quoted")
 
 	def test_start_checkup(self):
@@ -285,3 +289,57 @@ class TestGarageFlow(SubamazTestCase):
 				}
 			).insert(ignore_permissions=True)
 		return email
+
+
+	def test_new_draft_quotation_is_reused(self):
+		project = self._check_in()
+		first = new_draft_quotation(project)["quotation"]
+		second = new_draft_quotation(project)["quotation"]
+		self.assertEqual(first, second)
+
+	def test_conflicting_draft_quotation_is_rejected(self):
+		project = self._check_in()
+		make_quotation(project, items=[{"item_code": "Labour", "qty": 1, "rate": 100}])
+		self.assertRaises(
+			frappe.ValidationError,
+			make_quotation,
+			project,
+			items=[{"item_code": "Labour", "qty": 2, "rate": 200}],
+		)
+
+	def test_native_submit_sets_quoted_stage(self):
+		project = self._check_in()
+		quotation = make_quotation(
+			project, items=[{"item_code": "Labour", "qty": 1, "rate": 100}]
+		)["quotation"]
+		self.assertEqual(
+			frappe.db.get_value("Project", project, "garage_stage"), "Received"
+		)
+		frappe.get_doc("Quotation", quotation).submit()
+		self.assertEqual(
+			frappe.db.get_value("Project", project, "garage_stage"), "Quoted"
+		)
+
+	def test_cancelling_last_quotation_reverts_stage(self):
+		project = self._check_in()
+		quotation = make_quotation(
+			project, items=[{"item_code": "Labour", "qty": 1, "rate": 100}]
+		)["quotation"]
+		send_quotation(quotation)
+		frappe.get_doc("Quotation", quotation).cancel()
+		self.assertEqual(
+			frappe.db.get_value("Project", project, "garage_stage"), "Received"
+		)
+
+	def test_cancelling_quotation_returns_to_checkup_when_evidence_exists(self):
+		project = self._check_in()
+		start_checkup(project)
+		frappe.db.set_value("Project", project, "test_drive_done", 1)
+		quotation = make_quotation(
+			project, items=[{"item_code": "Labour", "qty": 1, "rate": 100}]
+		)["quotation"]
+		send_quotation(quotation)
+		frappe.get_doc("Quotation", quotation).cancel()
+		self.assertEqual(
+			frappe.db.get_value("Project", project, "garage_stage"), "Check-up"
+		)

@@ -88,7 +88,9 @@ function run_action(frm, action) {
 	const dispatch = {
 		start_checkup: () => call(frm, "start_checkup", {}, close_message(frm)),
 		make_quotation: () => new_quotation(frm, "Repair"),
+		open_draft_quotation: () => new_quotation(frm, "Repair"),
 		extra_quotation: () => new_quotation(frm, "Extra Work"),
+		open_extra_draft: () => new_quotation(frm, "Extra Work"),
 		apply_service_template: () => service_template_dialog(frm),
 		apply_inspection_template: () => inspection_template_dialog(frm),
 		add_findings_to_quotation: () => findings_quotation_dialog(frm),

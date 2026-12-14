@@ -193,7 +193,8 @@ doc_events = {
 		"on_trash": "subamaz.garage.project.on_trash",
 	},
 	"Quotation": {
-		"on_cancel": "subamaz.garage.deferred.on_quotation_cancel",
+		"on_submit": "subamaz.garage.quoting.on_quotation_submit",
+		"on_cancel": "subamaz.garage.quoting.on_quotation_cancel",
 	},
 	"Sales Invoice": {
 		"before_submit": "subamaz.garage.stock.validate_sales_invoice_route",
