@@ -51,6 +51,7 @@ function check_in_dialog(frm) {
 				options: ["Empty", "1/4", "1/2", "3/4", "Full"],
 			},
 			{ fieldname: "customer_complaint", fieldtype: "Small Text", label: __("Customer Instructions") },
+			{ fieldname: "promise_date", fieldtype: "Date", label: __("Promise Date") },
 			{ fieldname: "brought_by", fieldtype: "Data", label: __("Brought By") },
 			{ fieldname: "brought_by_phone", fieldtype: "Data", label: __("Brought By Phone") },
 			{ fieldname: "items_left_in_car", fieldtype: "Small Text", label: __("Items Left In Car") },
@@ -60,6 +61,13 @@ function check_in_dialog(frm) {
 				label: __("Visit Type"),
 				options: ["New Repair", "Rework", "Warranty"],
 				default: "New Repair",
+			},
+			{
+				fieldname: "warranty_override_reason",
+				fieldtype: "Small Text",
+				label: __("Out-of-warranty Override Reason"),
+				depends_on: "eval:doc.visit_type=='Warranty'",
+				description: __("Only a Garage Manager can override an expired warranty."),
 			},
 			{
 				fieldname: "rework_of",

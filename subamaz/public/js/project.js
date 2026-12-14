@@ -584,9 +584,11 @@ function log_time_dialog(frm) {
 				method: "subamaz.api.garage.log_time",
 				args: { project: frm.doc.name, ...values },
 				freeze: true,
-				callback: () => {
+				callback: (r) => {
 					dialog.hide();
-					frm.reload_doc();
+					if (r.message && r.message.timesheet)
+						frappe.set_route("Form", "Timesheet", r.message.timesheet);
+					else frm.reload_doc();
 				},
 			});
 		},
@@ -653,7 +655,11 @@ function receive_payment_dialog(frm) {
 		],
 		primary_action_label: __("Receive"),
 		primary_action(values) {
-			call(frm, "receive_payment", values, () => dialog.hide());
+			call(frm, "receive_payment", values, (message) => {
+				dialog.hide();
+				if (message.payment_entry)
+					frappe.set_route("Form", "Payment Entry", message.payment_entry);
+			});
 		},
 	});
 	dialog.show();

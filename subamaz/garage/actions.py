@@ -68,6 +68,7 @@ def get_job_actions(project):
 			blocking_reason="Create an active Garage Service Template first.",
 		)
 	if stage in ("Received", "Check-up", "In Repair"):
+		add("save_checkup", "Check-up", permissions.INSPECTION_ROLES)
 		add(
 			"apply_inspection_template",
 			"Inspection Template",
