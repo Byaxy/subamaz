@@ -89,6 +89,13 @@ function run_action(frm, action) {
 		start_checkup: () => call(frm, "start_checkup", {}, close_message(frm)),
 		make_quotation: () => new_quotation(frm, "Repair"),
 		extra_quotation: () => new_quotation(frm, "Extra Work"),
+		apply_service_template: () => service_template_dialog(frm),
+		apply_inspection_template: () => inspection_template_dialog(frm),
+		add_findings_to_quotation: () => findings_quotation_dialog(frm),
+		open_warranty_claim: () => {
+			if (frm.doc.warranty_claim)
+				frappe.set_route("Form", "Warranty Claim", frm.doc.warranty_claim);
+		},
 		send_quotation: () => send_dialog(frm),
 		approve: () => approve_dialog(frm),
 		decline: () => decline_dialog(frm),
@@ -367,28 +374,151 @@ function deposit_dialog(frm) {
 }
 
 function parts_dialog(frm, method) {
+	const fields = [];
+	if (method === "request_parts") {
+		fields.push({
+			fieldname: "request_type",
+			fieldtype: "Select",
+			label: __("Request Type"),
+			options: ["Material Issue", "Purchase"],
+			default: "Material Issue",
+			reqd: 1,
+		});
+	}
+	fields.push({
+			fieldname: "rows",
+			fieldtype: "Table",
+			label: __("Parts"),
+			in_place_edit: true,
+			fields: [
+				{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1 },
+				{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1, default: 1 },
+				{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item"), in_list_view: 1 },
+			],
+		});
 	const dialog = new frappe.ui.Dialog({
 		title: method === "request_parts" ? __("Request Parts") : __("Issue Parts"),
 		size: "large",
-		fields: [
-			{
-				fieldname: "rows",
-				fieldtype: "Table",
-				label: __("Parts"),
-				in_place_edit: true,
-				fields: [
-					{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1 },
-					{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1, default: 1 },
-					{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item"), in_list_view: 1 },
-				],
-			},
-		],
+		fields: fields,
 		primary_action_label: __("Submit"),
 		primary_action(values) {
-			call(frm, method, { rows: values.rows }, () => dialog.hide());
+			const args = { rows: values.rows };
+			if (method === "request_parts") args.request_type = values.request_type;
+			call(frm, method, args, (message) => {
+				dialog.hide();
+				if (message.material_request)
+					frappe.set_route("Form", "Material Request", message.material_request);
+				if (message.stock_entry)
+					frappe.set_route("Form", "Stock Entry", message.stock_entry);
+			});
 		},
 	});
 	dialog.show();
+}
+
+function service_template_dialog(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldname: "template",
+				fieldtype: "Link",
+				options: "Garage Service Template",
+				label: __("Service Template"),
+				reqd: 1,
+				get_query: () => ({ filters: { active: 1 } }),
+			},
+		],
+		(values) =>
+			call(frm, "apply_service_template", values, (message) => {
+				if (message.quotation)
+					frappe.set_route("Form", "Quotation", message.quotation);
+			}),
+		__("Apply Service Template")
+	);
+}
+
+function inspection_template_dialog(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldname: "template",
+				fieldtype: "Link",
+				options: "Garage Inspection Template",
+				label: __("Inspection Template"),
+				reqd: 1,
+				get_query: () => ({ filters: { active: 1 } }),
+			},
+		],
+		(values) => call(frm, "apply_inspection_template", values),
+		__("Apply Inspection Template")
+	);
+}
+
+function findings_quotation_dialog(frm) {
+	const findings = (frm.doc.findings || []).map((row) => ({
+		name: row.name,
+		checkpoint: row.checkpoint || row.finding,
+		result: row.result,
+		selected: row.recommended_item || row.recommended_part ? 1 : 0,
+	}));
+	frappe.call({
+		method: "frappe.client.get_list",
+		args: {
+			doctype: "Quotation",
+			filters: { project: frm.doc.name, docstatus: 0 },
+			fields: ["name"],
+			limit_page_length: 20,
+		},
+	}).then((r) => {
+		const drafts = r.message || [];
+		const dialog = new frappe.ui.Dialog({
+			title: __("Add Findings to Quotation"),
+			size: "large",
+			fields: [
+				{
+					fieldname: "quotation",
+					fieldtype: "Link",
+					options: "Quotation",
+					label: __("Draft Quotation"),
+					reqd: 1,
+					default: drafts.length ? drafts[0].name : undefined,
+					get_query: () => ({ filters: { project: frm.doc.name, docstatus: 0 } }),
+				},
+				{
+					fieldname: "rows",
+					fieldtype: "Table",
+					label: __("Findings"),
+					in_place_edit: true,
+					fields: [
+						{ fieldname: "checkpoint", fieldtype: "Data", label: __("Finding"), in_list_view: 1, read_only: 1 },
+						{ fieldname: "result", fieldtype: "Data", label: __("Result"), in_list_view: 1, read_only: 1 },
+						{ fieldname: "selected", fieldtype: "Check", label: __("Add"), in_list_view: 1 },
+					],
+					data: findings,
+				},
+			],
+			primary_action_label: __("Add"),
+			primary_action(values) {
+				const names = (values.rows || [])
+					.filter((row) => row.selected)
+					.map((row) => row.name);
+				if (!names.length) {
+					frappe.msgprint(__("Select at least one finding."));
+					return;
+				}
+				call(
+					frm,
+					"add_findings_to_quotation",
+					{ quotation: values.quotation, findings: names },
+					() => {
+						dialog.hide();
+						frappe.set_route("Form", "Quotation", values.quotation);
+					}
+				);
+			},
+		});
+		dialog.show();
+	});
 }
 
 function return_parts_dialog(frm) {
@@ -421,9 +551,11 @@ function return_parts_dialog(frm) {
 				method: "subamaz.api.garage.return_parts",
 				args: { source_stock_entry: values.source_stock_entry, rows: values.rows },
 				freeze: true,
-				callback: () => {
+				callback: (r) => {
 					dialog.hide();
-					frm.reload_doc();
+					if (r.message && r.message.stock_entry)
+						frappe.set_route("Form", "Stock Entry", r.message.stock_entry);
+					else frm.reload_doc();
 				},
 			});
 		},

@@ -87,6 +87,8 @@ doctype_js = {
 	"Sales Invoice": "public/js/sales_invoice.js",
 	"Quotation": "public/js/quotation.js",
 	"Payment Entry": "public/js/payment_entry.js",
+	"Garage Settings": "public/js/garage_settings.js",
+	"Garage Deferred Repair": "public/js/garage_deferred_repair.js",
 }
 doctype_list_js = {"Expense": "public/js/expense_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}

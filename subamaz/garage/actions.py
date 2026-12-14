@@ -59,6 +59,26 @@ def get_job_actions(project):
 		add("decline", "Record Decline", permissions.QUOTE_ROLES)
 	if stage in WORKING_STAGES:
 		add("extra_quotation", "Extra Quotation", permissions.QUOTE_ROLES)
+	if stage in ("Received", "Check-up", *WORKING_STAGES):
+		add(
+			"apply_service_template",
+			"Service Template",
+			permissions.QUOTE_ROLES,
+			enabled=_has_active("Garage Service Template"),
+			blocking_reason="Create an active Garage Service Template first.",
+		)
+	if stage in ("Received", "Check-up", "In Repair"):
+		add(
+			"apply_inspection_template",
+			"Inspection Template",
+			permissions.INSPECTION_ROLES,
+			enabled=_has_active("Garage Inspection Template"),
+			blocking_reason="Create an active Garage Inspection Template first.",
+		)
+	if _has_findings(doc) and _draft_quotation(doc.name):
+		add("add_findings_to_quotation", "Findings to Quotation", permissions.QUOTE_ROLES)
+	if doc.get("warranty_claim"):
+		add("open_warranty_claim", "Warranty Claim", permissions.HANDOVER_ROLES)
 	if stage in ("Received", "Check-up", "Quoted"):
 		add(
 			"cancel_checkin",
@@ -133,6 +153,18 @@ def get_job_actions(project):
 	if stage in WORKING_STAGES:
 		add("release_credit", "Release on Credit", permissions.MANAGER_ROLES, group="Manager")
 	return actions
+
+
+def _has_active(doctype):
+	return bool(frappe.db.exists(doctype, {"active": 1}))
+
+
+def _has_findings(doc):
+	return bool(doc.get("findings"))
+
+
+def _draft_quotation(project):
+	return frappe.db.get_value("Quotation", {"project": project, "docstatus": 0}, "name")
 
 
 def _invoice_ready(doc):

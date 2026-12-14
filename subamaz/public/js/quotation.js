@@ -39,6 +39,14 @@ function add_quotation_actions(frm) {
 			__("Garage")
 		);
 	}
+	if (frm.doc.docstatus === 1) {
+		frm.add_custom_button(__("Line Decisions"), () => line_decisions_dialog(frm), __("Garage"));
+		frm.add_custom_button(
+			__("Print Estimate"),
+			() => frappe.utils.print("Quotation", frm.doc.name, "Garage Estimate"),
+			__("Garage")
+		);
+	}
 	if (frm.doc.docstatus === 1 && !["Ordered", "Lost"].includes(frm.doc.status)) {
 		frm.add_custom_button(__("Record Approval"), () => approval_dialog(frm), __("Garage"));
 		frm.add_custom_button(__("Record Decline"), () => decline_dialog(frm), __("Garage"));
@@ -114,4 +122,70 @@ function clear_vehicle_if_mismatch(frm) {
 			if (r.message && r.message.customer !== frm.doc.party_name)
 				frm.set_value("garage_vehicle", null);
 		});
+}
+
+
+function line_decisions_dialog(frm) {
+	const rows = (frm.doc.items || []).map((item) => ({
+		name: item.name,
+		item_code: item.item_code,
+		qty: item.qty,
+		status: item.garage_approval_status || "Pending",
+		approved_qty: item.garage_approved_qty || item.qty,
+		deferred_until: item.garage_deferred_until || null,
+		reason: "",
+	}));
+	const dialog = new frappe.ui.Dialog({
+		title: __("Line Decisions"),
+		size: "large",
+		fields: [
+			{
+				fieldname: "rows",
+				fieldtype: "Table",
+				label: __("Quotation Lines"),
+				in_place_edit: true,
+				fields: [
+					{ fieldname: "item_code", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1 },
+					{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1, read_only: 1 },
+					{
+						fieldname: "status",
+						fieldtype: "Select",
+						label: __("Decision"),
+						options: ["Pending", "Approved", "Declined", "Deferred"],
+						in_list_view: 1,
+					},
+					{ fieldname: "approved_qty", fieldtype: "Float", label: __("Approved Qty"), in_list_view: 1 },
+					{ fieldname: "deferred_until", fieldtype: "Date", label: __("Deferred Until"), in_list_view: 1 },
+					{ fieldname: "reason", fieldtype: "Data", label: __("Reason"), in_list_view: 1 },
+				],
+				data: rows,
+			},
+		],
+		primary_action_label: __("Save Decisions"),
+		primary_action(values) {
+			const decisions = (values.rows || [])
+				.filter((row) => row.status && row.status !== "Pending")
+				.map((row) => ({
+					name: row.name,
+					status: row.status,
+					qty: row.approved_qty,
+					deferred_until: row.deferred_until,
+					reason: row.reason,
+				}));
+			if (!decisions.length) {
+				frappe.msgprint(__("Record at least one line decision."));
+				return;
+			}
+			frappe.call({
+				method: "subamaz.api.garage.record_line_decisions",
+				args: { quotation: frm.doc.name, decisions },
+				freeze: true,
+				callback: () => {
+					dialog.hide();
+					frm.reload_doc();
+				},
+			});
+		},
+	});
+	dialog.show();
 }

@@ -424,6 +424,15 @@ def record_line_decisions(quotation, decisions):
 
 
 @frappe.whitelist(methods=["POST"])
+def run_reminders():
+	_require("Garage Manager", "System Manager")
+	from subamaz.garage import reminders
+
+	reminders.run_daily()
+	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
 def convert_deferred(deferred, quotation):
 	_require(*QUOTE_ROLES)
 	return {"deferred": garage_deferred.convert(deferred, quotation)}

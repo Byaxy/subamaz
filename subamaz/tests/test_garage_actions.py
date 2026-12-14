@@ -10,6 +10,7 @@ from subamaz.api.garage import (
 	get_job_actions,
 	make_invoice,
 	make_quotation,
+	new_draft_quotation,
 	send_quotation,
 	start_work,
 )
@@ -76,3 +77,35 @@ class TestGarageActions(SubamazTestCase):
 		actions = {row["name"]: row for row in get_job_actions(project)}
 		self.assertFalse(actions["hand_over"]["enabled"])
 		self.assertTrue(actions["hand_over"]["blocking_reason"])
+
+
+	def test_manifest_includes_template_and_findings_actions(self):
+		frappe.get_doc(
+			{
+				"doctype": "Garage Service Template",
+				"template_name": f"Action Service {frappe.generate_hash(length=5)}",
+				"active": 1,
+				"operations": [{"item_code": "Labour", "description": "Service"}],
+			}
+		).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Garage Inspection Template",
+				"template_name": f"Action Inspection {frappe.generate_hash(length=5)}",
+				"active": 1,
+				"items": [{"checkpoint": "Tyres", "data_type": "Text"}],
+			}
+		).insert()
+		project = check_in(self.vehicle.name, odometer_in=1200)["project"]
+		doc = frappe.get_doc("Project", project)
+		doc.append("findings", {"checkpoint": "Tyres", "result": "Pending"})
+		doc.save()
+		new_draft_quotation(project)
+		actions = {row["name"]: row for row in get_job_actions(project)}
+		for name in (
+			"apply_service_template",
+			"apply_inspection_template",
+			"add_findings_to_quotation",
+		):
+			self.assertIn(name, actions)
+			self.assertTrue(actions[name]["visible"])
