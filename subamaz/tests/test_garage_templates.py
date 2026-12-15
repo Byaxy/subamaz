@@ -7,8 +7,11 @@ from frappe.utils import nowdate
 from subamaz.api.garage import (
 	apply_inspection_template,
 	apply_service_template,
+	approve,
 	check_in,
 	new_draft_quotation,
+	send_quotation,
+	start_work,
 )
 from subamaz.testing import SubamazTestCase
 
@@ -122,3 +125,19 @@ class TestGarageTemplates(SubamazTestCase):
 		self.assertEqual(second["tasks"], 0)
 		self.assertEqual(second["findings"], 0)
 		self.assertEqual(len(frappe.get_doc("Quotation", draft).items), item_count)
+
+
+	def test_template_tasks_reconcile_with_so_lines(self):
+		template = self._service_template()
+		result = apply_service_template(self.project, template.name)
+		send_quotation(result["quotation"])
+		approve(result["quotation"], method="Phone", approved_by_name="Advisor")
+		start_work(self.project)
+		tasks = frappe.get_all(
+			"Task",
+			filters={"project": self.project, "garage_task": 1},
+			fields=["name", "garage_sales_order_item", "garage_template_item"],
+		)
+		self.assertEqual(len(tasks), 1)
+		self.assertTrue(tasks[0].garage_sales_order_item)
+		self.assertTrue(tasks[0].garage_template_item)

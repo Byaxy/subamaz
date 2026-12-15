@@ -53,6 +53,7 @@ def validate_task(doc, method=None):
 		return
 	_validate_transition(doc, old, new)
 	if new == "Completed":
+		_ensure_work_done(doc)
 		doc.completed_on = nowdate()
 		doc.completed_by = frappe.session.user
 	elif old == "Completed":
@@ -219,20 +220,67 @@ def complete_tasks_for_done_work_items(project):
 		filters={"parent": project, "done": 1, "task": ["!=", ""]},
 		fields=["task"],
 	)
-	for row in rows:
-		if not row.task or not frappe.db.exists("Task", row.task):
-			continue
-		task = frappe.get_doc("Task", row.task)
-		if task.status in CLOSED_STATUSES:
-			continue
-		if task.status == "Open":
-			task.status = "Working"
+	previous = frappe.flags.get("garage_task_auto_complete")
+	frappe.flags["garage_task_auto_complete"] = True
+	try:
+		for row in rows:
+			if not row.task or not frappe.db.exists("Task", row.task):
+				continue
+			task = frappe.get_doc("Task", row.task)
+			if task.status in CLOSED_STATUSES:
+				continue
+			if not task.garage_work_done:
+				task.garage_work_done = _work_item_summary(task) or _(
+					"Completed work items"
+				)
+			if task.status == "Open":
+				task.status = "Working"
+				task.save(ignore_permissions=True)
+			target = (
+				"Pending Review" if cint(task.garage_qc_required) else "Completed"
+			)
+			if task.status == target:
+				continue
+			task.status = target
 			task.save(ignore_permissions=True)
-		target = "Pending Review" if cint(task.garage_qc_required) else "Completed"
-		if task.status == target:
+	finally:
+		frappe.flags["garage_task_auto_complete"] = previous
+
+
+def find_unlinked_template_task(project, so_item, used):
+	for row in frappe.get_all(
+		"Task",
+		filters={
+			"project": project,
+			"garage_task": 1,
+			"garage_template_item": ["!=", ""],
+			"garage_sales_order_item": ["in", ["", None]],
+			"status": ["in", ["Open", "Working", "Pending Review"]],
+		},
+		fields=["name", "garage_template_item"],
+		order_by="creation asc",
+	):
+		if row.name in used or ":" not in (row.garage_template_item or ""):
 			continue
-		task.status = target
-		task.save(ignore_permissions=True)
+		template, template_row = row.garage_template_item.split(":", 1)
+		item_code = frappe.db.get_value(
+			"Garage Service Template Operation",
+			{"parent": template, "name": template_row},
+			"item_code",
+		)
+		if item_code and item_code == so_item.item_code:
+			return row.name
+	return None
+
+
+def link_template_task(task_name, project_doc, so_item):
+	task = frappe.get_doc("Task", task_name)
+	if task.garage_sales_order_item:
+		return task.name
+	task.garage_sales_order_item = so_item.name
+	prepare_task(task, project_doc, qc_required=cint(task.garage_qc_required))
+	task.save(ignore_permissions=True)
+	return task.name
 
 
 def reopen_completed_tasks(project, reason):
@@ -284,6 +332,29 @@ def task_has_permission(doc, ptype="read", user=None):
 	if cint(doc.get("garage_task")):
 		return _is_assigned(doc, user)
 	return True
+
+
+def _ensure_work_done(doc):
+	if doc.get("garage_work_done"):
+		return
+	if frappe.flags.get("garage_task_auto_complete"):
+		doc.garage_work_done = _work_item_summary(doc) or _("Completed work items")
+		return
+	frappe.throw(_("Add what was done before completing this task."))
+
+
+def _work_item_summary(task):
+	rows = frappe.get_all(
+		"Garage Work Item",
+		filters={"parent": task.project, "task": task.name},
+		pluck="description",
+	)
+	seen = []
+	for row in rows:
+		text = (row or "").strip()
+		if text and text not in seen:
+			seen.append(text)
+	return "; ".join(seen)
 
 
 def _validate_transition(doc, old, new):

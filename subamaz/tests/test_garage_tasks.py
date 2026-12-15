@@ -11,6 +11,7 @@ from subamaz.api.garage import (
 	get_project_tasks,
 	log_time,
 	make_quotation,
+	save_work_items,
 	send_quotation,
 	start_work,
 	work_done,
@@ -109,6 +110,10 @@ class TestGarageTasks(SubamazTestCase):
 			task.status = "Working"
 			task.save()
 			task.status = "Completed"
+			self.assertRaises(frappe.ValidationError, task.save)
+			task.reload()
+			task.garage_work_done = "Replaced the front pads"
+			task.status = "Completed"
 			task.save()
 		finally:
 			frappe.set_user("Administrator")
@@ -156,6 +161,7 @@ class TestGarageTasks(SubamazTestCase):
 		task = self._task(project)
 		task.status = "Working"
 		task.save()
+		task.garage_work_done = "Road test and final check"
 		task.status = "Completed"
 		task.save()
 		work_done(project)
@@ -239,3 +245,48 @@ class TestGarageTasks(SubamazTestCase):
 		project = self._approved_job()
 		start_work(project, technician=self._employee())
 		self.assertTrue(get_project_tasks(project))
+
+
+	def test_extra_work_creates_task_after_approval(self):
+		project = self._approved_job()
+		tech = self._employee()
+		start_work(project, technician=tech)
+		quotation = make_quotation(
+			project,
+			items=[{"item_code": "Labour", "qty": 1, "rate": 50}],
+			billing_type="Extra Work",
+		)["quotation"]
+		send_quotation(quotation)
+		approve(quotation, method="Phone", approved_by_name="Advisor")
+		tasks = frappe.get_all(
+			"Task", filters={"project": project, "garage_task": 1}, pluck="name"
+		)
+		self.assertEqual(len(tasks), 2)
+
+	def test_work_done_autofills_work_done_note(self):
+		project = self._approved_job()
+		tech = self._employee()
+		start_work(project, technician=tech)
+		doc = frappe.get_doc("Project", project)
+		save_work_items(
+			project, work_items=[{"name": row.name, "done": 1} for row in doc.work_items]
+		)
+		work_done(project)
+		task = self._task(project)
+		self.assertTrue(task.garage_work_done)
+
+	def test_handover_blocks_open_tasks(self):
+		from subamaz.garage.credits import task_blockers
+
+		project = self._approved_job()
+		tech = self._employee()
+		start_work(project, technician=tech)
+		doc = frappe.get_doc("Project", project)
+		self.assertTrue(task_blockers(doc, "Repaired"))
+		task = self._task(project)
+		task.status = "Working"
+		task.save()
+		task.garage_work_done = "Completed repair"
+		task.status = "Completed"
+		task.save()
+		self.assertFalse(task_blockers(doc, "Repaired"))

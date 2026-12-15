@@ -32,6 +32,30 @@ QUEUES = {
 	"Warranty and Comebacks": [["Project", "visit_type", "in", ["Rework", "Warranty"]]],
 }
 
+TASK_QUEUES = {
+	"Unassigned Garage Tasks": (
+		"Task",
+		[
+			["Task", "garage_task", "=", 1],
+			["Task", "garage_primary_technician", "is", "not set"],
+		],
+	),
+	"Pending Review Tasks": (
+		"Task",
+		[
+			["Task", "garage_task", "=", 1],
+			["Task", "status", "=", "Pending Review"],
+		],
+	),
+	"Open Garage Tasks": (
+		"Task",
+		[
+			["Task", "garage_task", "=", 1],
+			["Task", "status", "in", ["Open", "Working"]],
+		],
+	),
+}
+
 AFTERCARE_QUEUES = {
 	"Services Due": ("Garage Vehicle", [["Garage Vehicle", "next_service_date", "is", "set"]]),
 	"Deferred Work Follow-Up": (
@@ -99,6 +123,7 @@ def _ensure_queues():
 		name: ("Project", filters) for name, filters in QUEUES.items()
 	}
 	queues.update(AFTERCARE_QUEUES)
+	queues.update(TASK_QUEUES)
 	for name, (reference_doctype, filters) in queues.items():
 		existing = frappe.db.get_value(
 			"List Filter",

@@ -37,6 +37,9 @@ def apply_service_template(project, template_name):
 		items = len(template_items)
 	tasks = _create_tasks(project_doc, template)
 	findings = _append_checklist(project_doc, template)
+	from subamaz.garage import labour as garage_labour
+
+	garage_labour.ensure_tasks(project_doc)
 	return {
 		"quotation": quotation.name,
 		"items": items,

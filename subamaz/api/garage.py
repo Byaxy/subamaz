@@ -212,6 +212,12 @@ def approve(
 			frappe.db.set_value("Project", project.name, "qc_result", "Pending", update_modified=False)
 	else:
 		set_stage(project, "Approved")
+	if extra or project.get("work_started_on"):
+		project.reload()
+		if _seed_work_items(project):
+			project.save()
+		garage_labour.ensure_tasks(project)
+		garage_tasks.sync_tasks_team(project)
 	return {"sales_order": sales_order.name}
 
 
@@ -369,6 +375,7 @@ def work_done(project, work_items=None):
 		doc.reload()
 	if not doc.technician:
 		frappe.throw(_("Assign a technician before marking work done."))
+	garage_labour.ensure_tasks(doc)
 	garage_tasks.complete_tasks_for_done_work_items(doc.name)
 	has_tasks = bool(garage_tasks.project_tasks(doc.name))
 	if has_tasks:

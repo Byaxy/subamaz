@@ -21,6 +21,7 @@ def ensure_tasks(project):
 		pluck="name",
 	)
 	created = 0
+	used = set()
 	for order in orders:
 		for item in frappe.get_doc("Sales Order", order).items:
 			if not _is_labour(item.item_code):
@@ -29,6 +30,14 @@ def ensure_tasks(project):
 				"Task",
 				{"project": doc.name, "garage_sales_order_item": item.name},
 			):
+				continue
+			template_task = garage_tasks.find_unlinked_template_task(
+				doc.name, item, used
+			)
+			if template_task:
+				garage_tasks.link_template_task(template_task, doc, item)
+				_link_work_item(doc.name, item.name, template_task)
+				used.add(template_task)
 				continue
 			task = frappe.new_doc("Task")
 			task.subject = item.item_name or item.description or _("Labour")

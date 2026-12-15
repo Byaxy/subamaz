@@ -88,6 +88,7 @@ def handover_readiness(doc, outcome):
 	"""All server-side blockers for handing a job over in `outcome`."""
 	blockers = list(policy_short_circuits(doc, outcome))
 	blockers.extend(stock_blockers(doc, outcome))
+	blockers.extend(task_blockers(doc, outcome))
 	uncovered = payment_blockers(doc, outcome)
 	if uncovered:
 		names = ", ".join(row.name for row in uncovered)
@@ -97,6 +98,21 @@ def handover_readiness(doc, outcome):
 			).format(frappe.bold(names))
 		)
 	return blockers
+
+
+def task_blockers(doc, outcome):
+	if outcome not in ("Repaired", "Warranty", "Stopped"):
+		return []
+	from subamaz.garage import tasks
+
+	incomplete = tasks.incomplete_tasks(doc.name)
+	if not incomplete:
+		return []
+	return [
+		_("Complete or cancel garage tasks before handover: {0}.").format(
+			", ".join(row.subject for row in incomplete)
+		)
+	]
 
 
 def stock_blockers(doc, outcome):
