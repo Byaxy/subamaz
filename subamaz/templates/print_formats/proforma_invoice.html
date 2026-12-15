@@ -99,8 +99,8 @@
 	</div>
 
 	<div class="suba-bottom">
-		<div class="suba-signatures">
-			{{ subamaz_signature("Prepared by (Sales) — Signature & Stamp") }}
+		<div class="suba-signatures" style="display:flex; align-items:flex-end; gap:10mm;">
+			{{ signature_block(doc) or subamaz_signature("Manager — Signature & Stamp") }}
 			{{ subamaz_signature("Customer Acceptance — Signature & Date") }}
 		</div>
 		<div class="suba-terms">

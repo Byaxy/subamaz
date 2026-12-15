@@ -1,0 +1,12 @@
+<div class="suba-auth" style="flex:1; page-break-inside:avoid; break-inside:avoid;">
+	<div class="suba-auth-mark" style="position:relative; width:48mm; height:32mm; overflow:visible;">
+		{% if stamp_uri %}
+		<img class="suba-auth-stamp-img" src="{{ stamp_uri }}" alt="" style="position:absolute; inset:0; display:block; width:100%; height:100%; z-index:1;" />
+		{% endif %}
+		<span class="suba-auth-date" style="position:absolute; inset:0; z-index:2; display:flex; align-items:center; justify-content:center; padding-bottom:1.35mm; box-sizing:border-box; color:{{ date_color | e }}; font-family:'Inter',Arial,sans-serif; font-size:3.6mm; font-weight:700; line-height:1; letter-spacing:.25mm; white-space:nowrap;">{{ date_text | e }}</span>
+		{% if signature_uri %}
+		<img class="suba-auth-signature" src="{{ signature_uri }}" alt="" style="position:absolute; left:22.59%; top:42.13%; display:block; width:46.1%; height:auto; transform:rotate(-20deg); transform-origin:center center; object-fit:fill; z-index:3;" />
+		{% endif %}
+	</div>
+	<div class="suba-auth-caption" style="border-top:0.3mm dashed #94a3b8; margin-top:1.5mm; padding-top:1.5mm; color:#475569; font-size:8.5pt; line-height:1.4;">{{ caption | e }}</div>
+</div>

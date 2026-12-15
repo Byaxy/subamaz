@@ -528,11 +528,25 @@
 }
 .suba-signatures {
 	display: flex;
+	align-items: flex-end;
 	gap: 10mm;
 }
 .suba-signature {
 	flex: 1;
 	border-top: 0.3mm dashed #94a3b8;
+	padding-top: 1.5mm;
+	color: #475569;
+	font-size: 8.5pt;
+	line-height: 1.4;
+}
+.suba-auth {
+	flex: 1;
+	page-break-inside: avoid;
+	break-inside: avoid;
+}
+.suba-auth-caption {
+	border-top: 0.3mm dashed #94a3b8;
+	margin-top: 1.5mm;
 	padding-top: 1.5mm;
 	color: #475569;
 	font-size: 8.5pt;

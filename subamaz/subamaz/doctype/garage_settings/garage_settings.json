@@ -41,7 +41,14 @@
   "phone",
   "email",
   "column_break_contact",
-  "website"
+  "website",
+  "signing_section",
+  "signing_enabled",
+  "signing_user",
+  "signature",
+  "company_stamp",
+  "stamp_date_color",
+  "stamp_date_format"
  ],
  "fields": [
   {
@@ -244,12 +251,55 @@
    "fieldname": "website",
    "fieldtype": "Data",
    "label": "Website"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "signing_section",
+   "fieldtype": "Section Break",
+   "label": "Signing & Stamp"
+  },
+  {
+   "default": "0",
+   "fieldname": "signing_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Auto Signature & Stamp"
+  },
+  {
+   "fieldname": "signing_user",
+   "fieldtype": "Link",
+   "label": "Signatory User",
+   "options": "User"
+  },
+  {
+   "description": "Upload as a private file. Applied automatically when a target document is submitted.",
+   "fieldname": "signature",
+   "fieldtype": "Attach Image",
+   "label": "Signature Image"
+  },
+  {
+   "description": "Upload as a private file. Date-less stamp image; the submit date is overlaid at print time.",
+   "fieldname": "company_stamp",
+   "fieldtype": "Attach Image",
+   "label": "Company Stamp Image"
+  },
+  {
+   "default": "#D32F2F",
+   "fieldname": "stamp_date_color",
+   "fieldtype": "Data",
+   "label": "Stamp Date Color"
+  },
+  {
+   "default": "%d %b %Y",
+   "description": "strftime format. Rendered in upper case, for example 30 NOV 2026.",
+   "fieldname": "stamp_date_format",
+   "fieldtype": "Data",
+   "label": "Stamp Date Format"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-16 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Settings",

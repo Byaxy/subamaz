@@ -114,7 +114,7 @@ doctype_list_js = {"Expense": "public/js/expense_list.js"}
 
 # add methods and filters to jinja environment
 jinja = {
-	"methods": ["subamaz.api.print"],
+	"methods": ["subamaz.api.print", "subamaz.signing.signature_block"],
 }
 
 # Installation
@@ -195,13 +195,26 @@ doc_events = {
 		"on_trash": "subamaz.garage.project.on_trash",
 	},
 	"Quotation": {
+		"before_submit": "subamaz.signing.apply_signing",
 		"on_submit": "subamaz.garage.quoting.on_quotation_submit",
 		"on_cancel": "subamaz.garage.quoting.on_quotation_cancel",
 	},
 	"Sales Invoice": {
-		"before_submit": "subamaz.garage.stock.validate_sales_invoice_route",
+		"before_submit": [
+			"subamaz.garage.stock.validate_sales_invoice_route",
+			"subamaz.signing.apply_signing",
+		],
 		"on_submit": "subamaz.garage.summary.on_sales_invoice_change",
 		"on_cancel": "subamaz.garage.summary.on_sales_invoice_change",
+	},
+	"Purchase Order": {
+		"before_submit": "subamaz.signing.apply_signing",
+	},
+	"Request for Quotation": {
+		"before_submit": "subamaz.signing.apply_signing",
+	},
+	"Receipt": {
+		"before_submit": "subamaz.signing.apply_signing",
 	},
 	"Stock Entry": {
 		"on_submit": "subamaz.garage.stock.on_stock_entry_change",

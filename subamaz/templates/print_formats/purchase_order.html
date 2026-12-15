@@ -81,8 +81,8 @@
 	</div>
 
 	<div class="suba-bottom">
-		<div class="suba-signatures">
-			{{ subamaz_signature("Authorized by (Purchasing) — Signature & Stamp") }}
+		<div class="suba-signatures" style="display:flex; align-items:flex-end; gap:10mm;">
+			{{ signature_block(doc) or subamaz_signature("Manager — Signature & Stamp") }}
 			{{ subamaz_signature("Supplier Acknowledgement — Signature & Date") }}
 		</div>
 		<div class="suba-terms">

@@ -1,11 +1,17 @@
+import base64
 from unittest.mock import patch
 
 import frappe
+from frappe.utils.file_manager import save_file
 
 from subamaz.api.branding import get_garage_abbr
 from subamaz.testing import SubamazTestCase
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company", "Project Type", "Item", "Warehouse", "Cost Center", "Activity Type", "Sales Taxes and Charges Template"]
+
+TINY_PNG = base64.b64decode(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
 
 
 class TestGarageSettings(SubamazTestCase):
@@ -80,3 +86,74 @@ class TestGarageSettings(SubamazTestCase):
 	def test_get_garage_abbr_derived_from_name(self):
 		frappe.db.set_single_value("Garage Settings", "garage_name", "SubaMaz Garage")
 		self.assertEqual(get_garage_abbr(), "SG")
+
+
+class TestGarageSettingsSigning(SubamazTestCase):
+	def setUp(self):
+		super().setUp()
+		suffix = frappe.generate_hash(length=6)
+		self.user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": f"signing.settings.{suffix}@example.com",
+				"first_name": "Signing Manager",
+				"send_welcome_email": 0,
+				"user_type": "System User",
+			}
+		).insert(ignore_permissions=True)
+		self.private_file = save_file(
+			f"settings-signature-{suffix}.png",
+			TINY_PNG,
+			"Garage Settings",
+			"Garage Settings",
+			is_private=1,
+		)
+		self.public_file = save_file(
+			f"settings-public-{suffix}.png",
+			TINY_PNG + suffix.encode(),
+			"Garage Settings",
+			"Garage Settings",
+			is_private=0,
+		)
+
+	def _settings(self, **values):
+		settings = frappe.get_single("Garage Settings")
+		defaults = {
+			"signing_enabled": 1,
+			"signing_user": self.user.name,
+			"signature": self.private_file.file_url,
+			"company_stamp": self.private_file.file_url,
+			"stamp_date_color": "#D32F2F",
+			"stamp_date_format": "%d %b %Y",
+		}
+		defaults.update(values)
+		settings.update(defaults)
+		return settings
+
+	def test_valid_signing_settings_save(self):
+		settings = self._settings()
+		settings.save(ignore_permissions=True)
+		self.assertEqual(settings.signing_user, self.user.name)
+
+	def test_rejects_public_signature_file(self):
+		settings = self._settings(signature=self.public_file.file_url)
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+	def test_rejects_invalid_color_and_date_format(self):
+		settings = self._settings(stamp_date_color="red")
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+		settings = self._settings(stamp_date_format="%Q")
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+	def test_requires_user_and_images_when_enabled(self):
+		settings = self._settings(signing_user=None)
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+		settings = self._settings(company_stamp=None)
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
