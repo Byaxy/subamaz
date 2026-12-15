@@ -123,6 +123,8 @@ def _template_items(template):
 
 
 def _create_tasks(project_doc, template):
+	from subamaz.garage import tasks as garage_tasks
+
 	created = 0
 	for row in template.operations:
 		marker = f"{template.name}:{row.name or row.idx}"
@@ -130,18 +132,15 @@ def _create_tasks(project_doc, template):
 			"Task", {"project": project_doc.name, "garage_template_item": marker}
 		):
 			continue
-		task = frappe.get_doc(
-			{
-				"doctype": "Task",
-				"subject": frappe.db.get_value("Item", row.item_code, "item_name")
-				or row.item_code,
-				"project": project_doc.name,
-				"description": row.description,
-				"status": "Open",
-				"expected_time": cint(row.planned_hours) or None,
-				"garage_template_item": marker,
-			}
+		task = frappe.new_doc("Task")
+		task.subject = (
+			frappe.db.get_value("Item", row.item_code, "item_name") or row.item_code
 		)
+		task.description = row.description
+		task.status = "Open"
+		task.expected_time = cint(row.planned_hours) or None
+		task.garage_template_item = marker
+		garage_tasks.prepare_task(task, project_doc, qc_required=cint(row.qc_required))
 		task.insert(ignore_permissions=True)
 		created += 1
 	return created

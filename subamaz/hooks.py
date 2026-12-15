@@ -88,6 +88,7 @@ doctype_js = {
 	"Quotation": "public/js/quotation.js",
 	"Payment Entry": "public/js/payment_entry.js",
 	"Garage Settings": "public/js/garage_settings.js",
+	"Task": "public/js/task.js",
 	"Garage Deferred Repair": "public/js/garage_deferred_repair.js",
 }
 doctype_list_js = {"Expense": "public/js/expense_list.js"}
@@ -163,11 +164,12 @@ after_migrate = ["subamaz.navigation.after_migrate"]
 
 permission_query_conditions = {
 	"Timesheet": "subamaz.garage.labour.timesheet_query_conditions",
-	"Task": "subamaz.garage.labour.task_query_conditions",
+	"Task": "subamaz.garage.tasks.task_query_conditions",
 }
 
 has_permission = {
 	"Timesheet": "subamaz.garage.labour.timesheet_has_permission",
+	"Task": "subamaz.garage.tasks.task_has_permission",
 }
 
 # Document Events
@@ -208,6 +210,9 @@ doc_events = {
 	"Purchase Receipt": {
 		"on_submit": "subamaz.garage.summary.on_purchase_receipt_change",
 		"on_cancel": "subamaz.garage.summary.on_purchase_receipt_change",
+	},
+	"Task": {
+		"validate": "subamaz.garage.tasks.validate_task",
 	},
 	"Timesheet": {
 		"on_submit": "subamaz.garage.labour.on_timesheet_change",

@@ -29,3 +29,4 @@ subamaz.patches.v1.add_garage_stock_labour_permissions
 subamaz.patches.v1.grant_garage_report_permissions
 subamaz.patches.v1.grant_garage_project_type_read
 subamaz.patches.v1.create_garage_kanban
+subamaz.patches.v1.setup_garage_tasks

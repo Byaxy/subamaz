@@ -8,6 +8,7 @@ from subamaz.garage import deferred as garage_deferred
 from subamaz.garage import labour as garage_labour
 from subamaz.garage import quoting as garage_quoting
 from subamaz.garage import stock as garage_stock
+from subamaz.garage import tasks as garage_tasks
 from subamaz.garage import templates as garage_templates
 from subamaz.garage import warranty as garage_warranty
 from subamaz.garage.actions import get_job_actions as build_job_actions
@@ -312,7 +313,7 @@ def cancel_checkin(project):
 
 
 @frappe.whitelist(methods=["POST"])
-def start_work(project, technician=None):
+def start_work(project, technician=None, technicians=None):
 	_require(*START_ROLES)
 	doc = _get("Project", project, "write")
 	if garage_approvals.pending_lines(doc.name):
@@ -322,14 +323,24 @@ def start_work(project, technician=None):
 	if not frappe.db.exists("Sales Order", {"project": doc.name, "docstatus": 1}):
 		frappe.throw(_("Approve a Sales Order before starting work."))
 	added = _seed_work_items(doc)
-	if technician:
-		doc.technician = technician
+	team = _rows(technicians) if technicians else None
+	if team:
+		garage_tasks.set_project_team(doc, team, technician)
+	elif technician:
+		garage_tasks.set_project_team(
+			doc, [{"employee": technician, "primary": 1}], technician
+		)
+	elif doc.technician and not doc.get("garage_technicians"):
+		garage_tasks.set_project_team(
+			doc, [{"employee": doc.technician, "primary": 1}], doc.technician
+		)
 	if not doc.work_started_on:
 		doc.work_started_on = now_datetime()
 	doc.save()
 	if doc.garage_stage == "Approved":
 		set_stage(doc, "In Repair")
 	garage_labour.ensure_tasks(doc)
+	garage_tasks.sync_tasks_team(doc)
 	return {"project": doc.name, "work_items": len(doc.work_items), "added": added}
 
 
@@ -358,9 +369,17 @@ def work_done(project, work_items=None):
 		doc.reload()
 	if not doc.technician:
 		frappe.throw(_("Assign a technician before marking work done."))
-	if not doc.work_items:
-		frappe.throw(_("There are no work items on this job."))
-	if any(not row.done for row in doc.work_items):
+	garage_tasks.complete_tasks_for_done_work_items(doc.name)
+	has_tasks = bool(garage_tasks.project_tasks(doc.name))
+	if has_tasks:
+		incomplete = garage_tasks.incomplete_tasks(doc.name)
+		if incomplete:
+			frappe.throw(
+				_("Complete every garage task before finishing: {0}.").format(
+					", ".join(row.subject for row in incomplete)
+				)
+			)
+	elif not doc.work_items or any(not row.done for row in doc.work_items):
 		frappe.throw(_("Tick every work item as done before finishing."))
 	_warn_qty_mismatch(doc)
 	set_stage(doc, "Quality Check", ignore_permissions=True)
@@ -522,7 +541,43 @@ def qc_fail(project, qc_notes):
 	doc.qc_on = now_datetime()
 	doc.qc_notes = qc_notes
 	set_stage(doc, "In Repair")
+	garage_tasks.reopen_completed_tasks(
+		doc.name, _("QC failed: {0}").format(qc_notes)
+	)
 	return {"project": doc.name, "stage": "In Repair"}
+
+
+@frappe.whitelist(methods=["POST"])
+def add_task(
+	project,
+	subject,
+	description=None,
+	technicians=None,
+	planned_hours=None,
+	qc_required=0,
+):
+	_require(
+		"Garage Manager",
+		"Garage Service Advisor",
+		"Garage Supervisor",
+		"System Manager",
+	)
+	_get("Project", project)
+	name = garage_tasks.add_manual_task(
+		project,
+		subject,
+		description=description,
+		technicians=_rows(technicians) if technicians else None,
+		planned_hours=planned_hours,
+		qc_required=qc_required,
+	)
+	return {"task": name}
+
+
+@frappe.whitelist()
+def get_project_tasks(project):
+	_get("Project", project)
+	return garage_tasks.project_tasks(project)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -131,6 +131,7 @@ def get_job_actions(project):
 		add("issue_parts", "Issue Parts", permissions.START_ROLES)
 		add("return_parts", "Return Parts", permissions.START_ROLES)
 		add("log_time", "Log Time", permissions.WORK_ROLES)
+		add("add_task", "Add Task", permissions.START_ROLES)
 	if stage == "Ready":
 		ready, reason = _invoice_ready(doc)
 		add(

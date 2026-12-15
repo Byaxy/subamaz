@@ -7,6 +7,7 @@ frappe.ui.form.on("Project", {
 		if (frm.layout?.select_tab) frm.layout.select_tab("garage_tab");
 		render_headline(frm);
 		render_actions(frm);
+		render_tasks(frm);
 		if (frm.doc.technician) {
 			frappe.db.get_value("Employee", frm.doc.technician, "employee_name").then((r) => {
 				if (r.message && r.message.employee_name)
@@ -103,6 +104,7 @@ function run_action(frm, action) {
 		decline: () => decline_dialog(frm),
 		cancel_checkin: () => cancel_checkin(frm),
 		start_work: () => start_work_dialog(frm),
+		add_task: () => add_task_dialog(frm),
 		save_work_items: () => workshop_dialog(frm),
 		work_done: () => work_done(frm),
 		qc_pass: () => qc_pass(frm),
@@ -241,20 +243,140 @@ function cancel_checkin(frm) {
 }
 
 function start_work_dialog(frm) {
-	frappe.prompt(
-		[
+	const team = (frm.doc.garage_technicians || []).map((row) => ({
+		employee: row.employee,
+		primary: row.primary,
+		planned_hours: row.planned_hours,
+	}));
+	if (!team.length && frm.doc.technician) {
+		team.push({ employee: frm.doc.technician, primary: 1, planned_hours: 0 });
+	}
+	const dialog = new frappe.ui.Dialog({
+		title: __("Start Work"),
+		size: "large",
+		fields: [
 			{
-				fieldname: "technician",
-				fieldtype: "Link",
-				options: "Employee",
-				label: __("Technician"),
-				default: frm.doc.technician,
+				fieldname: "technicians",
+				fieldtype: "Table",
+				label: __("Technicians"),
+				in_place_edit: true,
+				fields: [
+					{
+						fieldname: "employee",
+						fieldtype: "Link",
+						options: "Employee",
+						label: __("Technician"),
+						in_list_view: 1,
+						reqd: 1,
+						get_query: () => ({ filters: { status: "Active" } }),
+					},
+					{ fieldname: "primary", fieldtype: "Check", label: __("Primary"), in_list_view: 1 },
+					{ fieldname: "planned_hours", fieldtype: "Float", label: __("Planned Hours"), in_list_view: 1 },
+				],
+				data: team,
 			},
 		],
-		(values) => call(frm, "start_work", values, () => frm.reload_doc()),
-		__("Start Work"),
-		__("Start")
-	);
+		primary_action_label: __("Start Work"),
+		primary_action(values) {
+			const rows = (values.technicians || []).filter((row) => row.employee);
+			if (!rows.length) {
+				frappe.msgprint(__("Assign at least one technician."));
+				return;
+			}
+			call(frm, "start_work", { technicians: rows }, () => dialog.hide());
+		},
+	});
+	dialog.show();
+}
+
+function add_task_dialog(frm) {
+	const team = (frm.doc.garage_technicians || []).map((row) => ({
+		employee: row.employee,
+		primary: row.primary,
+		planned_hours: row.planned_hours,
+	}));
+	if (!team.length && frm.doc.technician) {
+		team.push({ employee: frm.doc.technician, primary: 1, planned_hours: 0 });
+	}
+	const dialog = new frappe.ui.Dialog({
+		title: __("Add Garage Task"),
+		size: "large",
+		fields: [
+			{ fieldname: "subject", fieldtype: "Data", label: __("Task"), reqd: 1 },
+			{ fieldname: "description", fieldtype: "Small Text", label: __("Details") },
+			{ fieldname: "planned_hours", fieldtype: "Float", label: __("Planned Hours") },
+			{ fieldname: "qc_required", fieldtype: "Check", label: __("Requires Review") },
+			{
+				fieldname: "technicians",
+				fieldtype: "Table",
+				label: __("Technicians"),
+				in_place_edit: true,
+				fields: [
+					{
+						fieldname: "employee",
+						fieldtype: "Link",
+						options: "Employee",
+						label: __("Technician"),
+						in_list_view: 1,
+						get_query: () => ({ filters: { status: "Active" } }),
+					},
+					{ fieldname: "primary", fieldtype: "Check", label: __("Primary"), in_list_view: 1 },
+				],
+				data: team,
+			},
+		],
+		primary_action_label: __("Add Task"),
+		primary_action(values) {
+			frappe.call({
+				method: "subamaz.api.garage.add_task",
+				args: {
+					project: frm.doc.name,
+					subject: values.subject,
+					description: values.description,
+					planned_hours: values.planned_hours,
+					qc_required: values.qc_required,
+					technicians: (values.technicians || []).filter((row) => row.employee),
+				},
+				freeze: true,
+				callback: (r) => {
+					dialog.hide();
+					if (r.message && r.message.task)
+						frappe.set_route("Form", "Task", r.message.task);
+					else frm.reload_doc();
+				},
+			});
+		},
+	});
+	dialog.show();
+}
+
+function render_tasks(frm) {
+	const field = frm.fields_dict && frm.fields_dict.garage_tasks_html;
+	if (!field || !frm.doc.name) return;
+	frappe.call({
+		method: "subamaz.api.garage.get_project_tasks",
+		args: { project: frm.doc.name },
+	}).then((r) => {
+		const rows = r.message || [];
+		if (!rows.length) {
+			field.$wrapper.html(`<p class="text-muted">${__("No garage tasks yet.")}</p>`);
+			return;
+		}
+		const html = rows
+			.map((row) => {
+				const tech = (row.technicians || []).join(", ") || row.garage_primary_technician || "";
+				return `<tr>
+					<td><a href="/app/task/${encodeURIComponent(row.name)}">${frappe.utils.escape_html(row.subject || row.name)}</a></td>
+					<td>${frappe.utils.escape_html(row.status || "")}</td>
+					<td>${frappe.utils.escape_html(tech)}</td>
+					<td>${frappe.utils.escape_html(row.garage_work_done || "")}</td>
+				</tr>`;
+			})
+			.join("");
+		field.$wrapper.html(`<table class="table table-bordered table-sm">
+			<thead><tr><th>${__("Task")}</th><th>${__("Status")}</th><th>${__("Technicians")}</th><th>${__("Work Done")}</th></tr></thead>
+			<tbody>${html}</tbody></table>`);
+	});
 }
 
 function workshop_dialog(frm) {
@@ -624,36 +746,63 @@ function load_return_rows(dialog) {
 }
 
 function log_time_dialog(frm) {
-	const dialog = new frappe.ui.Dialog({
-		title: __("Log Time"),
-		fields: [
-			{
-				fieldname: "task",
-				fieldtype: "Link",
-				options: "Task",
-				label: __("Task"),
-				reqd: 1,
-				get_query: () => ({ filters: { project: frm.doc.name } }),
-			},
-			{ fieldname: "hours", fieldtype: "Float", label: __("Hours"), reqd: 1 },
-			{ fieldname: "notes", fieldtype: "Small Text", label: __("Notes") },
-		],
-		primary_action_label: __("Log Time"),
-		primary_action(values) {
-			frappe.call({
-				method: "subamaz.api.garage.log_time",
-				args: { project: frm.doc.name, ...values },
-				freeze: true,
-				callback: (r) => {
-					dialog.hide();
-					if (r.message && r.message.timesheet)
-						frappe.set_route("Form", "Timesheet", r.message.timesheet);
-					else frm.reload_doc();
+	const is_technician = frappe.user.has_role("Garage Technician");
+	frappe.db
+		.get_value("Employee", { user_id: frappe.session.user }, "name")
+		.then((r) => {
+			const own = r.message && r.message.name;
+			const default_employee = is_technician
+				? own
+				: frm.doc.technician || own;
+			const dialog = new frappe.ui.Dialog({
+				title: __("Log Time"),
+				fields: [
+					{
+						fieldname: "task",
+						fieldtype: "Link",
+						options: "Task",
+						label: __("Task"),
+						reqd: 1,
+						get_query: () => ({ filters: { project: frm.doc.name, garage_task: 1 } }),
+						onchange: () => {
+							const task = dialog.get_value("task");
+							if (!task || is_technician) return;
+							frappe.db.get_value("Task", task, "garage_primary_technician").then((res) => {
+								const tech = res.message && res.message.garage_primary_technician;
+								if (tech) dialog.set_value("employee", tech);
+							});
+						},
+					},
+					{
+						fieldname: "employee",
+						fieldtype: "Link",
+						options: "Employee",
+						label: __("Employee"),
+						reqd: 1,
+						read_only: is_technician ? 1 : 0,
+						default: default_employee,
+						get_query: () => ({ filters: { status: "Active" } }),
+					},
+					{ fieldname: "hours", fieldtype: "Float", label: __("Hours"), reqd: 1 },
+					{ fieldname: "notes", fieldtype: "Small Text", label: __("Notes") },
+				],
+				primary_action_label: __("Log Time"),
+				primary_action(values) {
+					frappe.call({
+						method: "subamaz.api.garage.log_time",
+						args: { project: frm.doc.name, ...values },
+						freeze: true,
+						callback: (r) => {
+							dialog.hide();
+							if (r.message && r.message.timesheet)
+								frappe.set_route("Form", "Timesheet", r.message.timesheet);
+							else frm.reload_doc();
+						},
+					});
 				},
 			});
-		},
-	});
-	dialog.show();
+			dialog.show();
+		});
 }
 
 function buy_part_dialog(frm) {

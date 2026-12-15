@@ -145,6 +145,16 @@ def _update_workspace():
 	_ensure_shortcut(
 		ws, {"type": "DocType", "link_to": "Project", "label": "Garage Jobs List"}
 	)
+	_ensure_shortcut(
+		ws,
+		{
+			"type": "DocType",
+			"link_to": "Task",
+			"label": "Garage Tasks",
+			"doc_view": "Kanban",
+			"kanban_board": "Garage Tasks",
+		},
+	)
 	for row in list(ws.links):
 		if row.link_to in DEPRECATED_REPORTS:
 			ws.remove(row)
@@ -164,7 +174,7 @@ def _update_workspace():
 				"hidden": 0,
 			},
 		)
-	for doctype in ("Garage Deferred Repair", "Garage Vehicle"):
+	for doctype in ("Garage Deferred Repair", "Garage Vehicle", "Task"):
 		if doctype in existing:
 			continue
 		ws.append(

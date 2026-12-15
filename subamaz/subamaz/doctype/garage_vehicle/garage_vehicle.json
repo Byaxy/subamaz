@@ -1,5 +1,6 @@
 {
  "actions": [],
+ "allow_rename": 1,
  "autoname": "field:registration_number",
  "creation": "2026-08-21 00:00:00",
  "doctype": "DocType",
@@ -238,8 +239,9 @@
   }
  ],
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-09 00:00:00.000000",
+ "modified": "2026-12-15 14:25:02.513866",
  "modified_by": "Administrator",
  "module": "Subamaz",
  "name": "Garage Vehicle",

@@ -42,7 +42,13 @@ class TestGarageSchema(SubamazTestCase):
 		order = [
 			field.fieldname
 			for field in meta.fields
-			if field.fieldname not in ("promise_date", "stage_changed_on")
+			if field.fieldname
+			not in (
+				"promise_date",
+				"stage_changed_on",
+				"garage_technicians",
+				"garage_tasks_html",
+			)
 		]
 		start = order.index("garage_tab")
 		next_tab = next(

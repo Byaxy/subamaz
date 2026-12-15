@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils import flt, get_datetime, getdate, now_datetime
 
 from subamaz.garage import permissions
+from subamaz.garage import tasks as garage_tasks
 from subamaz.garage.summary import refresh_project
 
 LABOUR_ITEM = "Labour"
@@ -29,16 +30,12 @@ def ensure_tasks(project):
 				{"project": doc.name, "garage_sales_order_item": item.name},
 			):
 				continue
-			task = frappe.get_doc(
-				{
-					"doctype": "Task",
-					"subject": item.item_name or item.description or _("Labour"),
-					"project": doc.name,
-					"description": item.description,
-					"status": "Open",
-					"garage_sales_order_item": item.name,
-				}
-			)
+			task = frappe.new_doc("Task")
+			task.subject = item.item_name or item.description or _("Labour")
+			task.description = item.description
+			task.status = "Open"
+			task.garage_sales_order_item = item.name
+			garage_tasks.prepare_task(task, doc, qc_required=0)
 			task.insert(ignore_permissions=True)
 			_link_work_item(doc.name, item.name, task.name)
 			created += 1
@@ -57,13 +54,24 @@ def log_time(
 ):
 	"""Create a non-billable Timesheet draft for a Labour Task."""
 	doc = frappe.get_doc("Project", project)
-	employee = employee or permissions.employee_for_user()
-	if not employee:
-		frappe.throw(_("Link the user to an Employee before logging time."))
-	_authorize_employee(employee)
 	task_doc = frappe.get_doc("Task", task)
 	if task_doc.project != doc.name:
 		frappe.throw(_("The Task does not belong to this job."))
+	employee = employee or permissions.employee_for_user()
+	if not employee and _can_choose_employee():
+		employee = (
+			task_doc.get("garage_primary_technician")
+			or doc.get("technician")
+		)
+	if not employee:
+		frappe.throw(
+			_(
+				"Your user is not linked to an Employee. Select a technician, "
+				"or set your User ID on an Employee."
+			)
+		)
+	_authorize_employee(employee)
+	_authorize_task(task_doc, doc, employee)
 	from_time, to_time, hours = _time_window(from_time, to_time, hours)
 	timesheet = frappe.new_doc("Timesheet")
 	timesheet.company = doc.company
@@ -137,6 +145,48 @@ def _employee_condition(column, user):
 	if not employee:
 		return "1=0"
 	return f"{column} = {frappe.db.escape(employee)}"
+
+
+def _can_choose_employee():
+	if frappe.session.user == "Administrator":
+		return True
+	return permissions.has_any(
+		(
+			"Garage Manager",
+			"Garage Service Advisor",
+			"Garage Supervisor",
+			"System Manager",
+		)
+	)
+
+
+def _authorize_task(task_doc, project_doc, employee):
+	if not task_doc.get("garage_task"):
+		return
+	assigned = _assigned_employees(task_doc, project_doc)
+	if assigned and employee not in assigned:
+		frappe.throw(
+			_("You can only log time against a task assigned to this technician."),
+			frappe.PermissionError,
+		)
+	if not assigned and not _can_choose_employee():
+		if project_doc.get("technician") != employee:
+			frappe.throw(
+				_("This task is not assigned to you."), frappe.PermissionError
+			)
+
+
+def _assigned_employees(task_doc, project_doc):
+	rows = {
+		row.employee
+		for row in task_doc.get("garage_technicians") or []
+		if row.employee
+	}
+	if task_doc.get("garage_primary_technician"):
+		rows.add(task_doc.garage_primary_technician)
+	if not rows and project_doc.get("technician"):
+		rows.add(project_doc.technician)
+	return rows
 
 
 def _authorize_employee(employee):
