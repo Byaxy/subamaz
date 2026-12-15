@@ -9,7 +9,7 @@ def get_garage_abbr() -> str:
 	abbreviation is derived from the garage name the same way Frappe does,
 	first letters of each word ("SubaMaz Garage" -> "SG").
 	"""
-	garage_name = (frappe.get_single("Garage Branding Settings").garage_name or "").strip()
+	garage_name = (frappe.get_single("Garage Settings").garage_name or "").strip()
 	company = frappe.defaults.get_defaults().get("company")
 	if company and frappe.db.exists("Company", company):
 		doc = frappe.get_cached_doc("Company", company)

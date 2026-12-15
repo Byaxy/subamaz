@@ -32,7 +32,7 @@ def get_context(context):
 
 	original_get_context(context)
 
-	branding = frappe.get_single("Garage Branding Settings")
+	branding = frappe.get_single("Garage Settings")
 	context.branding = branding
 	context.theme = _get_theme()
 	context.abbr = get_garage_abbr()

@@ -21,8 +21,8 @@
 </head>
 <body>
 	<div class="suba-head">
-		<h1>{{ frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz Auto" }}</h1>
-		<div>{{ frappe.db.get_single_value("Garage Branding Settings", "address") or "" }}</div>
+		<h1>{{ frappe.db.get_single_value("Garage Settings", "garage_name") or "SubaMaz Auto" }}</h1>
+		<div>{{ frappe.db.get_single_value("Garage Settings", "address") or "" }}</div>
 	</div>
 	<div class="suba-title">ESTIMATE {{ doc.name }}</div>
 	<table class="items">

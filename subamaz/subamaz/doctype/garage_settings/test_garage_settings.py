@@ -1,5 +1,8 @@
+from unittest.mock import patch
+
 import frappe
 
+from subamaz.api.branding import get_garage_abbr
 from subamaz.testing import SubamazTestCase
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company", "Project Type", "Item", "Warehouse", "Cost Center", "Activity Type", "Sales Taxes and Charges Template"]
@@ -42,3 +45,38 @@ class TestGarageSettings(SubamazTestCase):
 		self.assertTrue(manager.read)
 		self.assertTrue(manager.write)
 		self.assertTrue(manager.delete)
+
+	def test_branding_fields_moved_and_old_doctype_removed(self):
+		self.assertFalse(frappe.db.exists("DocType", "Garage Branding Settings"))
+		meta = frappe.get_meta("Garage Settings")
+		for fieldname in (
+			"garage_name",
+			"tagline",
+			"motto",
+			"logo",
+			"favicon",
+			"address",
+			"phone",
+			"email",
+			"website",
+		):
+			self.assertIsNotNone(meta.get_field(fieldname), fieldname)
+
+	def test_login_context_injects_branding_and_abbr(self):
+		from subamaz.www.login import get_context
+
+		frappe.db.set_single_value("Garage Settings", "garage_name", "SubaMaz")
+		context = frappe._dict()
+		with patch("frappe.www.login.get_context") as mock_orig:
+			get_context(context)
+		mock_orig.assert_called_once()
+		self.assertEqual(context.abbr, "SM")
+		self.assertEqual(context.branding.garage_name, "SubaMaz")
+
+	def test_get_garage_abbr_uses_company_abbr(self):
+		frappe.db.set_single_value("Garage Settings", "garage_name", "SubaMaz")
+		self.assertEqual(get_garage_abbr(), "SM")
+
+	def test_get_garage_abbr_derived_from_name(self):
+		frappe.db.set_single_value("Garage Settings", "garage_name", "SubaMaz Garage")
+		self.assertEqual(get_garage_abbr(), "SG")

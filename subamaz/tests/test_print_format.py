@@ -10,7 +10,7 @@ class TestPrintFormatSandbox(SubamazTestCase):
 	def test_print_format_sandbox_allows_get_single_value(self):
 		from frappe.utils.jinja import render_template
 
-		html = render_template('{{ frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz" }}')
+		html = render_template('{{ frappe.db.get_single_value("Garage Settings", "garage_name") or "SubaMaz" }}')
 		self.assertIsInstance(html, str)
 		self.assertTrue(len(html) > 0)
 
@@ -18,13 +18,13 @@ class TestPrintFormatSandbox(SubamazTestCase):
 		from frappe.utils.jinja import render_template
 
 		with self.assertRaises(Exception):
-			render_template('{{ frappe.get_single("Garage Branding Settings").garage_name }}')
+			render_template('{{ frappe.get_single("Garage Settings").garage_name }}')
 
 	def test_print_format_sandbox_blocks_get_singles_dict(self):
 		from frappe.utils.jinja import render_template
 
 		with self.assertRaises(Exception):
-			render_template('{{ frappe.db.get_singles_dict("Garage Branding Settings") }}')
+			render_template('{{ frappe.db.get_singles_dict("Garage Settings") }}')
 
 	def test_print_formats_exist_and_are_beta(self):
 		import json

@@ -1,6 +1,6 @@
 import frappe
 
-BRANDING = "Garage Branding Settings"
+BRANDING = "Garage Settings"
 
 VALUES = {
 	"garage_name": ("SubaMaz Auto", ("SubaMaz",)),
@@ -8,7 +8,10 @@ VALUES = {
 		"Plot 190 Namuli Road, Behind Kabira Country Club, Kampala, Uganda",
 		("Plot 12, Lumumba Avenue, Kampala, Uganda",),
 	),
-	"phone": ("0703 691 580 (WhatsApp) | 0787 178 113 (Call)", ("+256 700 123456",)),
+	"phone": (
+		"0703 691 580 (WhatsApp) | 0787 175 113",
+		("+256 700 123456", "0703 691 580 (WhatsApp) | 0787 178 113 (Call)"),
+	),
 	"email": ("subamaz125@gmail.com", ("info@subamaz.ug",)),
 	"logo": ("/assets/subamaz/images/print/subamaz-logo-navy.png", ()),
 }

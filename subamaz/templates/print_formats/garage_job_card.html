@@ -1,7 +1,7 @@
-{%- set branding_name = frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz Auto" -%}
-{%- set address = frappe.db.get_single_value("Garage Branding Settings", "address") or "" -%}
-{%- set phone = frappe.db.get_single_value("Garage Branding Settings", "phone") or "" -%}
-{%- set email = frappe.db.get_single_value("Garage Branding Settings", "email") or "" -%}
+{%- set branding_name = frappe.db.get_single_value("Garage Settings", "garage_name") or "SubaMaz Auto" -%}
+{%- set address = frappe.db.get_single_value("Garage Settings", "address") or "" -%}
+{%- set phone = frappe.db.get_single_value("Garage Settings", "phone") or "" -%}
+{%- set email = frappe.db.get_single_value("Garage Settings", "email") or "" -%}
 {%- set vehicle = frappe.db.get_value(
 	"Garage Vehicle", doc.garage_vehicle,
 	["registration_number", "make", "model", "year", "vin", "engine_number"], as_dict=True

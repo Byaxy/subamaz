@@ -34,10 +34,10 @@
 {%- endmacro %}
 
 {% macro subamaz_header(doc) %}
-{%- set garage_name = frappe.db.get_single_value("Garage Branding Settings", "garage_name") or "SubaMaz Auto" -%}
-{%- set address = frappe.db.get_single_value("Garage Branding Settings", "address") or "" -%}
-{%- set phone = frappe.db.get_single_value("Garage Branding Settings", "phone") or "" -%}
-{%- set email = frappe.db.get_single_value("Garage Branding Settings", "email") or "" -%}
+{%- set garage_name = frappe.db.get_single_value("Garage Settings", "garage_name") or "SubaMaz Auto" -%}
+{%- set address = frappe.db.get_single_value("Garage Settings", "address") or "" -%}
+{%- set phone = frappe.db.get_single_value("Garage Settings", "phone") or "" -%}
+{%- set email = frappe.db.get_single_value("Garage Settings", "email") or "" -%}
 <header class="suba-lh-header">
 	<svg class="suba-header-bg" viewBox="0 0 794 168" preserveAspectRatio="none" aria-hidden="true">
 		<polygon points="0,0 794,0 794,130 372,168 0,168" fill="#B6B8BD"></polygon>
@@ -60,9 +60,9 @@
 {% endmacro %}
 
 {% macro subamaz_footer() %}
-{%- set address = frappe.db.get_single_value("Garage Branding Settings", "address") or "N/A" -%}
-{%- set phone = frappe.db.get_single_value("Garage Branding Settings", "phone") or "N/A" -%}
-{%- set email = frappe.db.get_single_value("Garage Branding Settings", "email") or "N/A" -%}
+{%- set address = frappe.db.get_single_value("Garage Settings", "address") or "N/A" -%}
+{%- set phone = frappe.db.get_single_value("Garage Settings", "phone") or "N/A" -%}
+{%- set email = frappe.db.get_single_value("Garage Settings", "email") or "N/A" -%}
 <footer class="suba-lh-footer">
 	<svg class="suba-footer-bg" viewBox="0 0 794 30" preserveAspectRatio="none" aria-hidden="true">
 		<polygon points="0,30 0,16 422,0 794,0 794,30" fill="#B6B8BD"></polygon>
