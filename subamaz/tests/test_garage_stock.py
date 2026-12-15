@@ -7,10 +7,13 @@ from frappe.utils import flt, nowdate
 from subamaz.api.garage import (
 	approve,
 	check_in,
+	get_part_rows,
+	get_return_rows,
 	issue_parts,
 	make_invoice,
 	make_quotation,
 	qc_pass,
+	request_parts,
 	return_parts,
 	save_work_items,
 	send_quotation,
@@ -225,3 +228,81 @@ class TestGarageStock(SubamazTestCase):
 		credit.submit()
 
 		self.assertEqual(self._sle_qty(project), before)
+
+
+	def test_part_rows_only_stock_work_items(self):
+		self._receive(10, 100)
+		project = self._approved_job(part_qty=2)
+		rows = get_part_rows(project, "issue")
+		self.assertEqual({row["item_code"] for row in rows}, {self.stock_item})
+		self.assertEqual(flt(rows[0]["required_qty"]), 2)
+		self.assertEqual(flt(rows[0]["pending_qty"]), 2)
+		self.assertTrue(rows[0]["work_item"])
+
+	def test_request_parts_is_optional_and_does_not_block_issue(self):
+		self._receive(10, 100)
+		project = self._approved_job(part_qty=2)
+		row = get_part_rows(project, "request")[0]
+		request_parts(
+			project, [{"work_item": row["work_item"], "qty": 1}], "Material Issue"
+		)
+		request_view = get_part_rows(project, "request")[0]
+		self.assertEqual(flt(request_view["pending_qty"]), 1)
+		# Issue is independent of the optional request.
+		entry = issue_parts(
+			project,
+			[{"work_item": row["work_item"], "qty": 2}],
+		)["stock_entry"]
+		submit_stock_entry(entry)
+		self.assertEqual(self._sle_qty(project), -2)
+
+	def test_issue_rejects_arbitrary_or_over_pending_rows(self):
+		self._receive(10, 100)
+		project = self._approved_job(part_qty=2)
+		row = get_part_rows(project, "issue")[0]
+		self.assertRaises(
+			frappe.ValidationError,
+			issue_parts,
+			project,
+			[{"item_code": "Labour", "qty": 1}],
+		)
+		self.assertRaises(
+			frappe.ValidationError,
+			issue_parts,
+			project,
+			[{"work_item": row["work_item"], "qty": 3}],
+		)
+
+	def test_issue_merges_existing_draft(self):
+		self._receive(10, 100)
+		project = self._approved_job(part_qty=2)
+		row = get_part_rows(project, "issue")[0]
+		entry = issue_parts(project, [{"work_item": row["work_item"], "qty": 1}])["stock_entry"]
+		again = issue_parts(project, [{"work_item": row["work_item"], "qty": 1}])["stock_entry"]
+		self.assertEqual(entry, again)
+		doc = frappe.get_doc("Stock Entry", entry)
+		self.assertEqual(flt(doc.items[0].qty), 2)
+
+	def test_return_rows_and_over_return_guard(self):
+		self._receive(10, 100)
+		project = self._approved_job(part_qty=2)
+		row = get_part_rows(project, "issue")[0]
+		entry = issue_parts(
+			project, [{"work_item": row["work_item"], "qty": 2}]
+		)["stock_entry"]
+		submit_stock_entry(entry)
+		returnable = get_return_rows(entry)
+		self.assertEqual(len(returnable), 1)
+		self.assertEqual(flt(returnable[0]["returnable_qty"]), 2)
+		self.assertRaises(
+			frappe.ValidationError,
+			return_parts,
+			entry,
+			[
+				{
+					"item_code": self.stock_item,
+					"work_item": row["work_item"],
+					"qty": 3,
+				}
+			],
+		)

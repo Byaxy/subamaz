@@ -376,46 +376,78 @@ function deposit_dialog(frm) {
 }
 
 function parts_dialog(frm, method) {
-	const fields = [];
-	if (method === "request_parts") {
+	const mode = method === "request_parts" ? "request" : "issue";
+	frappe.call({
+		method: "subamaz.api.garage.get_part_rows",
+		args: { project: frm.doc.name, mode },
+	}).then((r) => {
+		const rows = r.message || [];
+		if (!rows.length) {
+			frappe.msgprint(
+				mode === "issue"
+					? __("No stock work items are pending issue.")
+					: __("No stock work items are pending request.")
+			);
+			return;
+		}
+		const fields = [];
+		if (method === "request_parts") {
+			fields.push({
+				fieldname: "request_type",
+				fieldtype: "Select",
+				label: __("Request Type"),
+				options: ["Material Issue", "Purchase"],
+				default: "Material Issue",
+				reqd: 1,
+			});
+		}
+		const consumed = method === "request_parts"
+			? { fieldname: "requested_qty", fieldtype: "Float", label: __("Requested"), in_list_view: 1, read_only: 1 }
+			: { fieldname: "issued_qty", fieldtype: "Float", label: __("Issued"), in_list_view: 1, read_only: 1 };
 		fields.push({
-			fieldname: "request_type",
-			fieldtype: "Select",
-			label: __("Request Type"),
-			options: ["Material Issue", "Purchase"],
-			default: "Material Issue",
-			reqd: 1,
-		});
-	}
-	fields.push({
 			fieldname: "rows",
 			fieldtype: "Table",
-			label: __("Parts"),
+			label: __("Stock Work Items"),
 			in_place_edit: true,
 			fields: [
-				{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1 },
-				{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1, default: 1 },
-				{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item"), in_list_view: 1 },
+				{ fieldname: "description", fieldtype: "Small Text", label: __("Description"), in_list_view: 1, read_only: 1 },
+				{ fieldname: "item_code", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1 },
+				{ fieldname: "required_qty", fieldtype: "Float", label: __("Required"), in_list_view: 1, read_only: 1 },
+				consumed,
+				{ fieldname: "pending_qty", fieldtype: "Float", label: __("Pending"), in_list_view: 1, read_only: 1 },
+				{ fieldname: "available_qty", fieldtype: "Float", label: __("Available"), in_list_view: 1, read_only: 1 },
+				{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1 },
+				{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item") },
+				{ fieldname: "sales_order_item", fieldtype: "Data", label: __("SO Item") },
 			],
+			data: rows.map((row) => ({ ...row, qty: row.pending_qty })),
 		});
-	const dialog = new frappe.ui.Dialog({
-		title: method === "request_parts" ? __("Request Parts") : __("Issue Parts"),
-		size: "large",
-		fields: fields,
-		primary_action_label: __("Submit"),
-		primary_action(values) {
-			const args = { rows: values.rows };
-			if (method === "request_parts") args.request_type = values.request_type;
-			call(frm, method, args, (message) => {
-				dialog.hide();
-				if (message.material_request)
-					frappe.set_route("Form", "Material Request", message.material_request);
-				if (message.stock_entry)
-					frappe.set_route("Form", "Stock Entry", message.stock_entry);
-			});
-		},
+		const dialog = new frappe.ui.Dialog({
+			title: method === "request_parts" ? __("Request Parts (Optional)") : __("Issue Parts"),
+			size: "large",
+			fields: fields,
+			primary_action_label: __("Submit"),
+			primary_action(values) {
+				const selected = (values.rows || [])
+					.filter((row) => flt(row.qty) > 0)
+					.map((row) => ({ work_item: row.work_item, qty: row.qty }));
+				if (!selected.length) {
+					frappe.msgprint(__("Set a quantity on at least one work item."));
+					return;
+				}
+				const args = { rows: selected };
+				if (method === "request_parts") args.request_type = values.request_type;
+				call(frm, method, args, (message) => {
+					dialog.hide();
+					if (message.material_request)
+						frappe.set_route("Form", "Material Request", message.material_request);
+					if (message.stock_entry)
+						frappe.set_route("Form", "Stock Entry", message.stock_entry);
+				});
+			},
+		});
+		dialog.show();
 	});
-	dialog.show();
 }
 
 function service_template_dialog(frm) {
@@ -526,6 +558,7 @@ function findings_quotation_dialog(frm) {
 function return_parts_dialog(frm) {
 	const dialog = new frappe.ui.Dialog({
 		title: __("Return Parts"),
+		size: "large",
 		fields: [
 			{
 				fieldname: "source_stock_entry",
@@ -534,6 +567,7 @@ function return_parts_dialog(frm) {
 				label: __("Material Issue"),
 				reqd: 1,
 				get_query: () => ({ filters: { project: frm.doc.name, docstatus: 1, purpose: "Material Issue" } }),
+				onchange: () => load_return_rows(dialog),
 			},
 			{
 				fieldname: "rows",
@@ -541,17 +575,27 @@ function return_parts_dialog(frm) {
 				label: __("Return Rows"),
 				in_place_edit: true,
 				fields: [
-					{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1 },
+					{ fieldname: "item_code", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1 },
+					{ fieldname: "issued_qty", fieldtype: "Float", label: __("Issued"), in_list_view: 1, read_only: 1 },
+					{ fieldname: "returned_qty", fieldtype: "Float", label: __("Returned"), in_list_view: 1, read_only: 1 },
+					{ fieldname: "returnable_qty", fieldtype: "Float", label: __("Returnable"), in_list_view: 1, read_only: 1 },
 					{ fieldname: "qty", fieldtype: "Float", label: __("Qty"), in_list_view: 1 },
-					{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item"), in_list_view: 1 },
+					{ fieldname: "work_item", fieldtype: "Data", label: __("Work Item") },
 				],
 			},
 		],
 		primary_action_label: __("Return"),
 		primary_action(values) {
+			const rows = (values.rows || [])
+				.filter((row) => flt(row.qty) > 0)
+				.map((row) => ({ item_code: row.item_code, work_item: row.work_item, qty: row.qty }));
+			if (!rows.length) {
+				frappe.msgprint(__("Set a return quantity on at least one row."));
+				return;
+			}
 			frappe.call({
 				method: "subamaz.api.garage.return_parts",
-				args: { source_stock_entry: values.source_stock_entry, rows: values.rows },
+				args: { source_stock_entry: values.source_stock_entry, rows },
 				freeze: true,
 				callback: (r) => {
 					dialog.hide();
@@ -563,6 +607,20 @@ function return_parts_dialog(frm) {
 		},
 	});
 	dialog.show();
+}
+
+function load_return_rows(dialog) {
+	const source = dialog.get_value("source_stock_entry");
+	if (!source) return;
+	frappe.call({
+		method: "subamaz.api.garage.get_return_rows",
+		args: { source_stock_entry: source },
+	}).then((r) => {
+		const rows = (r.message || []).map((row) => ({ ...row, qty: row.returnable_qty }));
+		const grid = dialog.fields_dict.rows.grid;
+		grid.df.data = rows;
+		grid.refresh();
+	});
 }
 
 function log_time_dialog(frm) {

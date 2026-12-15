@@ -580,6 +580,20 @@ def buy_part(
 	return {"purchase_invoice": pi.name}
 
 
+@frappe.whitelist()
+def get_part_rows(project, mode="issue"):
+	_require(*sorted(set(WORK_ROLES + START_ROLES)))
+	_get("Project", project)
+	return garage_stock.part_rows(project, mode)
+
+
+@frappe.whitelist()
+def get_return_rows(source_stock_entry):
+	_require(*sorted(set(WORK_ROLES + START_ROLES)))
+	_get("Stock Entry", source_stock_entry)
+	return garage_stock.return_rows(source_stock_entry)
+
+
 @frappe.whitelist(methods=["POST"])
 def request_parts(project, rows, request_type="Material Issue"):
 	_require(*WORK_ROLES)
