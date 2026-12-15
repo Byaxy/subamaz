@@ -23,6 +23,7 @@ IGNORE_TEST_RECORD_DEPENDENCIES = [
 	"Mode of Payment",
 	"Payment Entry",
 	"Sales Invoice",
+	"Project",
 ]
 
 
@@ -214,6 +215,7 @@ class TestReceipt(SubamazTestCase):
 
 	def test_create_receipt_from_pe_prefills_rows(self):
 		pe = self._payment_entry(company="Test Company")
+		pe.project = "JOB-TEST"
 		details = {
 			"rows": [
 				{
@@ -253,6 +255,7 @@ class TestReceipt(SubamazTestCase):
 		self.assertEqual(receipt.customer, "Test Customer")
 		self.assertEqual(len(receipt.receipt_payments), 1)
 		self.assertEqual(receipt.receipt_payments[0].sales_invoice, "ACC-SINV-2026-00001")
+		self.assertEqual(receipt.garage_project, "JOB-TEST")
 
 	def test_create_receipt_from_pe_rejects_existing_receipt(self):
 		pe = self._payment_entry(custom_receipt="RCPT-2026-00001")

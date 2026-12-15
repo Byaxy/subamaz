@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import nowdate
+from frappe.utils import flt, nowdate
 
 from subamaz.api.garage import (
 	approve,
@@ -261,3 +261,29 @@ class TestGarageBilling(SubamazTestCase):
 				}
 			).insert(ignore_permissions=True)
 		return email
+
+
+	def test_receive_payment_defaults_to_outstanding(self):
+		project = self._ready_job()
+		invoice = frappe.get_doc("Sales Invoice", make_invoice(project)["sales_invoice"])
+		invoice.submit()
+		result = receive_payment(invoice.name, mode_of_payment="Cash")
+		pe = frappe.get_doc("Payment Entry", result["payment_entry"])
+		self.assertEqual(flt(pe.paid_amount), flt(invoice.outstanding_amount))
+
+	def test_receive_payment_accepts_partial_amount(self):
+		project = self._ready_job()
+		invoice = frappe.get_doc("Sales Invoice", make_invoice(project)["sales_invoice"])
+		invoice.submit()
+		outstanding = flt(invoice.outstanding_amount)
+		amount = flt(outstanding / 2, 2)
+		result = receive_payment(
+			invoice.name, amount=amount, mode_of_payment="Cash"
+		)
+		pe = frappe.get_doc("Payment Entry", result["payment_entry"])
+		self.assertAlmostEqual(flt(pe.paid_amount), amount, places=2)
+		self.assertAlmostEqual(
+			flt(frappe.db.get_value("Sales Invoice", invoice.name, "outstanding_amount")),
+			outstanding - amount,
+			places=2,
+		)

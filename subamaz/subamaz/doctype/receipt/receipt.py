@@ -439,6 +439,7 @@ def create_receipt_from_pe(source_name, target_doc=None):
 	receipt = frappe.new_doc("Receipt")
 	receipt.company = pe.company
 	receipt.customer = pe.party
+	receipt.garage_project = pe.get("project")
 	receipt.receipt_date = getdate()
 	receipt.currency = pe.paid_from_account_currency or frappe.db.get_value(
 		"Company", pe.company, "default_currency"

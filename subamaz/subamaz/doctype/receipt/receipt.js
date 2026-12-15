@@ -173,6 +173,13 @@ function _set_sales_invoice_query(frm) {
 }
 
 function _add_custom_buttons(frm) {
+	if (frm.doc.garage_project) {
+		frm.add_custom_button(
+			__("Back to Garage Job"),
+			() => frappe.set_route("Form", "Project", frm.doc.garage_project),
+			__("Garage")
+		);
+	}
 	if (frm.doc.docstatus === 1) {
 		const linked_pe = frm.doc.receipt_payments?.map((r) => r.payment_entry).filter(Boolean);
 		if (linked_pe?.length) {

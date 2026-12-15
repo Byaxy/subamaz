@@ -155,7 +155,7 @@ function new_quotation(frm, billing_type) {
 		{ billing_type },
 		(message) => {
 			if (message.quotation)
-				frappe.set_route("Form", "Quotation", message.quotation);
+				subamaz.garage.open_created(frm, "Quotation", message.quotation);
 		}
 	);
 }
@@ -562,9 +562,13 @@ function parts_dialog(frm, method) {
 				call(frm, method, args, (message) => {
 					dialog.hide();
 					if (message.material_request)
-						frappe.set_route("Form", "Material Request", message.material_request);
+						subamaz.garage.open_created(
+							frm,
+							"Material Request",
+							message.material_request
+						);
 					if (message.stock_entry)
-						frappe.set_route("Form", "Stock Entry", message.stock_entry);
+						subamaz.garage.open_created(frm, "Stock Entry", message.stock_entry);
 				});
 			},
 		});
@@ -587,7 +591,7 @@ function service_template_dialog(frm) {
 		(values) =>
 			call(frm, "apply_service_template", values, (message) => {
 				if (message.quotation)
-					frappe.set_route("Form", "Quotation", message.quotation);
+					subamaz.garage.open_created(frm, "Quotation", message.quotation);
 			}),
 		__("Apply Service Template")
 	);
@@ -668,7 +672,7 @@ function findings_quotation_dialog(frm) {
 					{ quotation: values.quotation, findings: names },
 					() => {
 						dialog.hide();
-						frappe.set_route("Form", "Quotation", values.quotation);
+						subamaz.garage.open_created(frm, "Quotation", values.quotation);
 					}
 				);
 			},
@@ -722,7 +726,11 @@ function return_parts_dialog(frm) {
 				callback: (r) => {
 					dialog.hide();
 					if (r.message && r.message.stock_entry)
-						frappe.set_route("Form", "Stock Entry", r.message.stock_entry);
+						subamaz.garage.open_created(
+							frm,
+							"Stock Entry",
+							r.message.stock_entry
+						);
 					else frm.reload_doc();
 				},
 			});
@@ -795,7 +803,11 @@ function log_time_dialog(frm) {
 						callback: (r) => {
 							dialog.hide();
 							if (r.message && r.message.timesheet)
-								frappe.set_route("Form", "Timesheet", r.message.timesheet);
+								subamaz.garage.open_created(
+									frm,
+									"Timesheet",
+									r.message.timesheet
+								);
 							else frm.reload_doc();
 						},
 					});
@@ -823,7 +835,11 @@ function buy_part_dialog(frm) {
 			call(frm, "buy_part", values, (message) => {
 				dialog.hide();
 				if (message.purchase_invoice)
-					frappe.set_route("Form", "Purchase Invoice", message.purchase_invoice);
+					subamaz.garage.open_created(
+						frm,
+						"Purchase Invoice",
+						message.purchase_invoice
+					);
 			});
 		},
 	});
@@ -842,7 +858,7 @@ function stop_job(frm) {
 function make_invoice(frm) {
 	call(frm, "make_invoice", {}, (message) => {
 		if (message.sales_invoice)
-			frappe.set_route("Form", "Sales Invoice", message.sales_invoice);
+			subamaz.garage.open_created(frm, "Sales Invoice", message.sales_invoice);
 	});
 }
 
@@ -857,8 +873,26 @@ function receive_payment_dialog(frm) {
 				label: __("Invoice"),
 				reqd: 1,
 				get_query: () => ({ filters: { project: frm.doc.name, docstatus: 1, outstanding_amount: [">", 0] } }),
+				onchange: () => {
+					const invoice = dialog.get_value("sales_invoice");
+					if (!invoice) {
+						dialog.set_value("amount", 0);
+						return;
+					}
+					frappe.db
+						.get_value("Sales Invoice", invoice, "outstanding_amount")
+						.then((r) => {
+							const outstanding = (r.message && r.message.outstanding_amount) || 0;
+							dialog.set_value("amount", outstanding);
+						});
+				},
 			},
-			{ fieldname: "amount", fieldtype: "Currency", label: __("Amount") },
+			{
+				fieldname: "amount",
+				fieldtype: "Currency",
+				label: __("Amount"),
+				description: __("Defaults to outstanding; edit for a partial payment."),
+			},
 			{ fieldname: "mode_of_payment", fieldtype: "Link", options: "Mode of Payment", label: __("Mode of Payment"), reqd: 1 },
 			{ fieldname: "reference_no", fieldtype: "Data", label: __("Reference No") },
 		],
