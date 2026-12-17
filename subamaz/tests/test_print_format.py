@@ -594,7 +594,7 @@ class TestPrintFormatSandbox(SubamazTestCase):
 			pathlib.Path(__file__).parents[1] / "public" / "css" / "print_formats.css"
 		).read_text()
 		self.assertIn(".suba-methods-table", css)
-		self.assertIn("margin-top: 4mm;", css)
+		self.assertIn("margin-top: 2.5mm;", css)
 		self.assertIn("border-left: 0.25mm solid #cbd5e1;", css)
 		self.assertIn("border-bottom: 0.25mm solid rgba(255, 255, 255, 0.35);", css)
 		self.assertIn("border-bottom: 0.25mm solid #cbd5e1;", css)
@@ -646,6 +646,30 @@ class TestPrintFormatSandbox(SubamazTestCase):
 		]
 		for path in paths:
 			self.assertNotIn("#C9A227", path.read_text().upper(), f"{path.name} uses legacy gold")
+
+	def test_print_formats_share_times_new_roman_font(self):
+		import pathlib
+
+		root = pathlib.Path(__file__).parents[1]
+		templates = root / "templates" / "print_formats"
+		css = (root / "public" / "css" / "print_formats.css").read_text()
+		self.assertIn('font-family: "Times New Roman", Times, "Liberation Serif", serif;', css)
+		self.assertNotIn('font-family: "Inter"', css)
+		for name in (
+			"garage_estimate.html",
+			"garage_job_card.html",
+			"garage_gate_pass.html",
+			"garage_checkup_report.html",
+		):
+			with self.subTest(template=name):
+				self.assertIn(
+					'"Times New Roman", Times, "Liberation Serif", serif',
+					(templates / name).read_text(),
+				)
+		self.assertIn(
+			"font-family:'Times New Roman',Times,'Liberation Serif',serif",
+			(templates / "signature_block.html").read_text(),
+		)
 
 	def test_desk_preview_releases_bottom_on_multi_page(self):
 		import pathlib
